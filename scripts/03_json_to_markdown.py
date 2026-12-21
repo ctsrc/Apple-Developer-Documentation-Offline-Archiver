@@ -126,27 +126,30 @@ class AppleDocConverter:
         return f"> **{style.upper()}:** {text.strip()}\n\n"
 
     def convert_table(self, table: Dict) -> str:
-        """Convert a table to Markdown"""
-        # Simplified table conversion
-        header = table.get('header', {})
-        rows = table.get('rows', [])
+        """Convert a table to Markdown
 
-        result = []
+        In Apple's JSON, 'header' is a string ("row", "column", "both", or
+        "none"), and each row is a list of cells, each a list of blocks.
+        """
+        rows = []
+        for row in table.get('rows', []):
+            cells = []
+            for cell in row:
+                text = self.convert_content_sections(cell, inline=True)
+                cells.append(text.replace('\n', ' ').replace('|', '\\|'))
+            rows.append(cells)
 
-        # Header
-        if header:
-            cells = header.get('cells', [])
-            header_row = ' | '.join([self.convert_inline_content(cell.get('content', [])) for cell in cells])
-            result.append(f"| {header_row} |\n")
-            result.append(f"| {' | '.join(['---'] * len(cells))} |\n")
+        if not rows:
+            return ''
 
-        # Rows
-        for row in rows:
-            cells = row.get('cells', [])
-            row_text = ' | '.join([self.convert_inline_content(cell.get('content', [])) for cell in cells])
-            result.append(f"| {row_text} |\n")
+        width = max(len(row) for row in rows)
+        if table.get('header') in ('row', 'both'):
+            header, body = rows[0], rows[1:]
+        else:
+            header, body = [''] * width, rows
 
-        return ''.join(result) + '\n'
+        lines = [header, ['---'] * width] + body
+        return ''.join(f"| {' | '.join(line)} |\n" for line in lines) + '\n'
 
     def convert_content_sections(self, sections: List[Dict], inline: bool = False) -> str:
         """Convert content sections to Markdown"""
@@ -304,7 +307,7 @@ class AppleDocConverter:
         if frameworks:
             pages_to_convert = {
                 k: v for k, v in manifest.items()
-                if any(k.startswith(f'{fw}/') for fw in frameworks)
+                if any(k == fw or k.startswith(f'{fw}/') for fw in frameworks)
             }
         else:
             pages_to_convert = manifest

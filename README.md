@@ -22,12 +22,13 @@ cd Apple-Developer-Documentation-Offline-Archive
 # Setup
 python3 -m venv venv
 source venv/bin/activate  # On Windows: venv\Scripts\activate
+pip install --upgrade pip
 pip install -r scripts/requirements.txt
 
-# Download Swift documentation (test with one framework)
-python scripts/01_discover_docs.py --frameworks swift
-python scripts/02_download_json.py --frameworks swift
-python scripts/03_json_to_markdown.py --frameworks swift
+# Download SwiftData documentation (a small framework to test with)
+python scripts/01_discover_docs.py --frameworks swiftdata
+python scripts/02_download_json.py --frameworks swiftdata
+python scripts/03_json_to_markdown.py --frameworks swiftdata
 
 # Later: Check for updates
 python scripts/update_check.py
@@ -38,9 +39,9 @@ python scripts/update_pull.py
 
 ### Prerequisites
 
-- Python 3.8+
-- 5-10 GB free disk space (depending on frameworks)
-- Internet connection for initial download
+- Python 3.9 to 3.13. Python 3.8 also works on Intel Macs (including macOS 10.15 Catalina) and x86_64 Linux. The pinned dependencies have no prebuilt packages for Python 3.14.
+- Free disk space, depending on the frameworks you download
+- Internet connection for downloads and updates
 
 ### Setup
 
@@ -54,14 +55,15 @@ source venv/bin/activate  # On Windows: venv\Scripts\activate
 2. **Install Dependencies**
 
 ```bash
+pip install --upgrade pip
 pip install -r scripts/requirements.txt
 ```
 
+If pip tries to compile a package and fails, add `--only-binary=:all:` to the install command.
+
 3. **Optional: PDF Support** (not required for Markdown/JSON)
 
-```bash
-playwright install chromium
-```
+PDF generation needs [pandoc](https://pandoc.org/) and XeLaTeX. See [Generate PDF Documentation](#generate-pdf-documentation).
 
 ## Usage
 
@@ -87,8 +89,9 @@ python scripts/01_discover_docs.py --frameworks swift swiftui
 python scripts/01_discover_docs.py --resume
 ```
 
-**Duration:** 1-3 hours
 **Output:** `index.json` with complete documentation hierarchy
+
+Check the page count when it finishes. The script reports completion even if every request fails, so a count of 1 page per framework means nothing was discovered.
 
 #### Step 2: Download JSON
 
@@ -102,7 +105,8 @@ python scripts/02_download_json.py
 python scripts/02_download_json.py --frameworks swift swiftui
 ```
 
-**Duration:** 4-12 hours (rate limited at 5 req/sec)
+**Duration:** depends on size. In one run, SwiftData (1,090 pages) took about 70 seconds.
+
 **Output:**
 - `raw-json/` - Original Apple JSON
 - `.docsync/manifest.json` - Metadata for update tracking
@@ -119,8 +123,9 @@ python scripts/03_json_to_markdown.py
 python scripts/03_json_to_markdown.py --frameworks swift swiftui
 ```
 
-**Duration:** 1-3 hours
 **Output:** `markdown/` - Markdown files with YAML frontmatter
+
+SwiftData (1,090 pages) converted in about 7 seconds. On case-insensitive file systems (the macOS and Windows default), paths that differ only in capitalization share one file, so there can be fewer files than pages.
 
 ### Update System (Git-Like)
 
@@ -130,18 +135,18 @@ python scripts/03_json_to_markdown.py --frameworks swift swiftui
 python scripts/update_check.py
 ```
 
-**Output:**
+**Example output:**
 ```
-✓ Checking for updates...
+ Updates available: 2 pages
 
-Updates available:
-[CHANGED] SwiftUI/TabView - Navigation updates for iOS 18
-[CHANGED] Swift/Array - Performance improvements documentation
-...
-
-Total: 12 modified pages
-To download: python scripts/update_pull.py
+Modified pages:
+  [CHANGED] swiftui/tabview
+            TabView
+  [CHANGED] swift/array
+            Array
 ```
+
+This detects changes to pages you already have. To find new pages, run discovery, download, and conversion again.
 
 #### Show Status (`git status`)
 
@@ -169,10 +174,12 @@ python scripts/update_pull.py --no-convert
 - Changelog in `.docsync/changelog/`
 - Version snapshot
 
+After downloading, `update_pull.py` reconverts every page in the manifest, not only the changed ones.
+
 ## Directory Structure
 
 ```
-apple-docs-offline/
+Apple-Developer-Documentation-Offline-Archive/
 ├── scripts/
 │   ├── 01_discover_docs.py    # Recursive documentation crawler
 │   ├── 02_download_json.py    # JSON downloader with manifest
@@ -184,41 +191,16 @@ apple-docs-offline/
 │   ├── update_status.py       # Show status (git status)
 │   └── requirements.txt       # Python dependencies
 │
-├── markdown/                  # AI-optimized Markdown
-│   ├── swift/
-│   │   ├── Array.md
-│   │   ├── String.md
-│   │   └── ... (~30,000 files)
-│   ├── swiftui/
-│   │   ├── View.md
-│   │   └── ... (~5,000 files)
-│   └── ... (8 more frameworks)
-│
-├── pdf/                       # Human-readable PDFs
-│   ├── swift_documentation.pdf
-│   ├── swiftui_documentation.pdf
-│   └── ... (one per framework)
-│
-├── html/                      # Browsable HTML documentation
-│   ├── index.html
-│   ├── swift/
-│   │   ├── index.html
-│   │   └── ...
-│   └── ...
-│
-├── raw-json/                  # Original Apple JSON (backup)
-│   ├── swift/
-│   ├── swiftui/
-│   └── ...
-│
+├── raw-json/                  # Original Apple JSON
+├── markdown/                  # Markdown, one folder per framework
+├── pdf/                       # Optional PDFs
+├── html/                      # Optional HTML site
 ├── .docsync/                  # Update tracking metadata
 │   ├── manifest.json          # All pages with ETags/hashes
 │   ├── versions/              # Version snapshots
 │   ├── changelog/             # Update changelogs
 │   └── cache/                 # Update check cache
-│
 ├── index.json                 # Discovery index
-├── README.md                  # This file
 └── venv/                      # Python virtual environment
 ```
 
@@ -248,8 +230,12 @@ The Markdown output is optimized for AI processing:
 - **YAML Frontmatter** - Structured metadata (title, role, platforms)
 - **Clean Hierarchy** - Proper heading levels, lists, code blocks
 - **Code Highlighting** - Syntax information preserved
-- **Cross-References** - Relative links to related documentation
 - **No HTML** - Pure Markdown for easy parsing
+
+### Known Limitations
+
+- Links between pages don't resolve. Links in body text are written as raw `doc://` identifiers, and links under Topics point to paths that don't exist.
+- Images (including their descriptions) and definition lists are left out. Use `raw-json/` if you need them.
 
 ### Example: Using with AI
 
@@ -277,19 +263,17 @@ for md_file in docs_dir.rglob("*.md"):
 
 ## Storage Requirements
 
-| Component | Size |
-|-----------|------|
-| JSON (`raw-json/`) | ~2-3 GB |
-| Markdown (`markdown/`) | ~1-2 GB |
-| **Total** | **~3-5 GB** |
+A full download of all default frameworks is estimated at 3-5 GB for JSON and Markdown together. This hasn't been verified.
 
 ## Rate Limiting & Performance
 
-All scripts implement respectful rate limiting:
+| Script | Behavior |
+|--------|----------|
+| Discovery and download | Fetch in concurrent batches of 10. The configured limit of 5 requests/second isn't enforced across a batch, so the real rate can be several times higher. |
+| Update check | One request at a time, at most 10 per second (HEAD requests only) |
+| Update pull | One request at a time, at most 5 per second |
 
-- **Discovery:** 5 requests/second
-- **Download:** 5 requests/second with exponential backoff
-- **Update Check:** 10 requests/second (HEAD requests only)
+On a 429 response, discovery waits 10 seconds, and download and update pull wait 30 seconds before retrying. There is no exponential backoff.
 
 ## Troubleshooting
 
@@ -311,9 +295,18 @@ python scripts/update_check.py
 
 ### Rate Limiting (429 errors)
 
-Scripts automatically retry with backoff. If issues persist:
+Discovery, download, and update pull retry automatically after a pause. If issues persist:
 - Wait 10-15 minutes
 - Resume with `--resume` flag (for discovery)
+
+### `CERTIFICATE_VERIFY_FAILED`
+
+Point Python at an up-to-date certificate bundle:
+
+```bash
+pip install certifi
+export SSL_CERT_FILE="$(python -m certifi)"
+```
 
 ### Missing Dependencies
 
@@ -342,7 +335,7 @@ Discovery supports resume:
 python scripts/01_discover_docs.py --resume
 ```
 
-Download automatically skips existing files.
+Download automatically skips pages that are already in the manifest.
 
 ### Framework-Specific Updates
 
@@ -350,6 +343,8 @@ Download automatically skips existing files.
 python scripts/update_check.py --frameworks swiftui
 python scripts/update_pull.py --frameworks swiftui
 ```
+
+With `--frameworks`, the update scripts skip the framework's main page.
 
 ### Command Help
 
@@ -373,16 +368,13 @@ python scripts/update_status.py --help
 To download the complete Apple Developer Documentation for all frameworks:
 
 ```bash
-# Full download sequence (runs for 12-24 hours)
+# Full download sequence
 python scripts/01_discover_docs.py
 python scripts/02_download_json.py
 python scripts/03_json_to_markdown.py
 ```
 
-**Expected Results:**
-- **~68,500 pages** across all frameworks
-- **~3-5 GB** total storage
-- **12-24 hours** download time (due to rate limiting)
+The number of pages and the time needed depend on what Apple publishes. Expect a long run.
 
 **Run in background:**
 
@@ -410,9 +402,6 @@ After downloading markdown files, generate searchable PDFs:
 brew install pandoc basictex  # macOS
 # sudo apt-get install pandoc texlive-xetex  # Linux
 
-# Install Python dependency
-pip install markdown
-
 # Generate PDFs (one per framework, recommended sizes)
 python scripts/04_markdown_to_pdf.py --framework swift --max-files 500
 python scripts/04_markdown_to_pdf.py --framework swiftui --max-files 300
@@ -423,25 +412,24 @@ python scripts/04_markdown_to_pdf.py --framework foundation --max-files 400
 - ✅ Auto-generated table of contents
 - ✅ Syntax highlighting for code blocks
 - ✅ Numbered sections
-- ✅ Working hyperlinks
+- ✅ Clickable web links (links between documentation pages don't work yet)
 - ✅ Professional layout (1-inch margins, 10pt font)
 
-**Output:** `pdf/<framework>_documentation.pdf` (~20-50 MB each)
+**Output:** `pdf/<framework>_documentation.pdf`
 
-**Framework-Specific Recommendations:**
+**Recommended `--max-files` values** (built into the script):
 
-| Framework | Recommended Files | Expected PDF Size | Coverage |
-|-----------|------------------|-------------------|----------|
-| swift | 500 | ~50 MB | Core language features |
-| swiftui | 300 | ~30 MB | Essential UI components |
-| uikit | 400 | ~40 MB | Major view controllers & views |
-| foundation | 400 | ~40 MB | Core data types & APIs |
-| coredata | 200 | ~20 MB | Full framework |
-| combine | 150 | ~15 MB | Full framework |
-| swiftdata | 100 | ~10 MB | Full framework |
-| coreml | 200 | ~20 MB | ML essentials |
-| mapkit | 150 | ~15 MB | Map & location APIs |
-| avfoundation | 250 | ~25 MB | A/V processing APIs |
+| Framework | Files |
+|-----------|-------|
+| swift | 500 |
+| uikit, foundation | 400 |
+| swiftui | 300 |
+| avfoundation | 250 |
+| coredata, coreml | 200 |
+| combine, mapkit | 150 |
+| swiftdata | 100 |
+
+`--max-files` takes the first files by folder depth and then by name. It doesn't select the most important pages, and a limited PDF doesn't cover the whole framework (SwiftData alone has over 1,000 pages). Without the flag, the script asks for confirmation before it includes more than the recommended number.
 
 **Test with smaller subset first:**
 
@@ -456,9 +444,6 @@ open pdf/swift_documentation.pdf
 Create a browsable, searchable static HTML website:
 
 ```bash
-# Install dependency
-pip install markdown
-
 # Generate HTML for all frameworks
 python scripts/05_markdown_to_html.py
 
@@ -471,60 +456,13 @@ open html/index.html
 
 **HTML Features:**
 - ✅ Complete offline browsing
-- ✅ Search functionality per framework
-- ✅ Apple-style dark code highlighting
+- ✅ Page title filter for each framework (not full-text search)
+- ✅ Dark-styled code blocks (without syntax colors)
 - ✅ Responsive design
 - ✅ Fast navigation
 - ✅ No server required
 
 **Output:** `html/` directory with complete static website
-
-### Complete Archive Structure
-
-After downloading all frameworks and generating documentation:
-
-```
-Apple-Developer-Documentation-Offline-Archive/
-├── markdown/                  # AI-optimized Markdown (for LLMs, RAG systems)
-│   ├── swift/                # ~30,000 files (~500 MB)
-│   ├── swiftui/              # ~5,000 files (~80 MB)
-│   ├── uikit/                # ~8,000 files (~130 MB)
-│   ├── foundation/           # ~12,000 files (~200 MB)
-│   └── ...                   # 6 more frameworks
-│
-├── pdf/                      # Human-readable PDFs
-│   ├── swift_documentation.pdf
-│   ├── swiftui_documentation.pdf
-│   ├── foundation_documentation.pdf
-│   └── ...
-│
-├── html/                     # Browsable HTML documentation
-│   ├── index.html
-│   ├── swift/
-│   │   ├── index.html
-│   │   └── ...
-│   └── ...
-│
-├── raw-json/                 # Original Apple JSON (backup)
-│   ├── swift/                # ~1.2 GB
-│   ├── swiftui/              # ~200 MB
-│   └── ...
-│
-├── .docsync/                 # Update tracking
-│   ├── manifest.json         # ETags & hashes
-│   ├── versions/             # Version snapshots
-│   └── changelog/            # Update history
-│
-└── scripts/                  # Python tools
-    ├── 01_discover_docs.py
-    ├── 02_download_json.py
-    ├── 03_json_to_markdown.py
-    ├── 04_markdown_to_pdf.py
-    ├── 05_markdown_to_html.py
-    ├── update_check.py
-    ├── update_pull.py
-    └── update_status.py
-```
 
 ## How It Works
 
@@ -555,7 +493,9 @@ primaryContentSections  →  Main content
 ├─ paragraph           →  Text paragraphs
 ├─ codeListing         →  ```swift code blocks
 ├─ unorderedList       →  - Bullet lists
-└─ orderedList         →  1. Numbered lists
+├─ orderedList         →  1. Numbered lists
+├─ table               →  Markdown tables
+└─ aside               →  > Blockquotes
 topicSections          →  ## Topics section
 references             →  Internal links
 ```
@@ -605,7 +545,7 @@ This tool downloads publicly available Apple Developer Documentation for offline
 **Important:**
 - Documentation content © Apple Inc.
 - For personal, non-commercial use only
-- Respects Apple's servers via rate limiting
+- Download only what you need, to limit the load on Apple's servers
 - Not affiliated with or endorsed by Apple
 
 ## Contributing
@@ -629,7 +569,8 @@ Contributions welcome! Areas for improvement:
 
 Built with:
 - [aiohttp](https://github.com/aio-libs/aiohttp) - Async HTTP
-- [BeautifulSoup](https://www.crummy.com/software/BeautifulSoup/) - HTML parsing
+- [Python-Markdown](https://python-markdown.github.io/) - HTML generation
+- [pandoc](https://pandoc.org/) - PDF generation (optional)
 - [tqdm](https://github.com/tqdm/tqdm) - Progress bars
 - [PyYAML](https://pyyaml.org/) - YAML processing
 
