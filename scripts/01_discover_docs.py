@@ -7,11 +7,13 @@ Recursively discovers all documentation pages through Apple's JSON API
 import asyncio
 import aiohttp
 import json
-import time
+import sys
 from pathlib import Path
 from typing import Set, Dict, List
 from tqdm import tqdm
 import argparse
+
+from common import RateLimiter, fetch, page_url, canonical_path
 
 
 # Framework root URLs
@@ -29,25 +31,10 @@ FRAMEWORK_ROOTS = {
 }
 
 
-class RateLimiter:
-    """Rate limiter to avoid overwhelming Apple's servers"""
-
-    def __init__(self, requests_per_second: float = 5.0):
-        self.delay = 1.0 / requests_per_second
-        self.last_request = 0.0
-
-    async def wait(self):
-        now = time.time()
-        time_since_last = now - self.last_request
-        if time_since_last < self.delay:
-            await asyncio.sleep(self.delay - time_since_last)
-        self.last_request = time.time()
-
-
 class DocumentationCrawler:
     """Crawls Apple's documentation API to discover all pages"""
 
-    def __init__(self, output_dir: Path, frameworks: List[str] = None):
+    def __init__(self, output_dir: Path, frameworks: List[str] = None, rate: float = 5.0):
         self.output_dir = Path(output_dir)
         self.frameworks = frameworks or list(FRAMEWORK_ROOTS.keys())
 
@@ -55,15 +42,14 @@ class DocumentationCrawler:
         self.discovered_urls: Set[str] = set()
         self.processed_urls: Set[str] = set()
         self.url_metadata: Dict[str, dict] = {}
+        self.unknown_frameworks: List[str] = []
+        self.failed: Dict[str, str] = {}  # URL -> reason, for pages that could not be fetched
 
         # Progress tracking
         self.pbar = None
 
         # Rate limiting
-        self.rate_limiter = RateLimiter(requests_per_second=5.0)
-
-        # User agent
-        self.user_agent = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36'
+        self.rate_limiter = RateLimiter(requests_per_second=rate)
 
     def save_state(self):
         """Save current discovery state"""
@@ -124,7 +110,9 @@ class DocumentationCrawler:
         if identifier.startswith('/documentation/'):
             identifier = identifier.replace('/documentation/', '', 1)
 
-        return identifier
+        # The same page appears with different capitalization in different
+        # parts of Apple's JSON, so use one lowercase form
+        return canonical_path(identifier)
 
     def extract_references_from_json(self, data: dict, base_path: str) -> Set[str]:
         """Extract all documentation references from JSON data"""
@@ -162,36 +150,28 @@ class DocumentationCrawler:
         return references
 
     async def fetch_json(self, session: aiohttp.ClientSession, url: str) -> dict:
-        """Fetch JSON data from URL with rate limiting"""
-        await self.rate_limiter.wait()
+        """Fetch JSON data from URL with rate limiting and retries"""
+        response = await fetch(session, url, self.rate_limiter)
 
-        headers = {'User-Agent': self.user_agent}
-
-        try:
-            async with session.get(url, headers=headers) as response:
-                if response.status == 200:
-                    return await response.json()
-                elif response.status == 404:
-                    print(f"\nWarning: 404 Not Found: {url}")
-                    return None
-                elif response.status == 429:
-                    # Rate limited - wait and retry
-                    print(f"\nRate limited. Waiting 10 seconds...")
-                    await asyncio.sleep(10)
-                    return await self.fetch_json(session, url)
-                else:
-                    print(f"\nError {response.status} fetching {url}")
-                    return None
-        except Exception as e:
-            print(f"\nException fetching {url}: {e}")
-            return None
+        if response.status == 200:
+            try:
+                return json.loads(response.text)
+            except ValueError as e:
+                self.failed[url] = f"invalid JSON: {e}"
+        elif response.status == 404:
+            print(f"\nWarning: 404 Not Found: {url}")
+        else:
+            reason = f"HTTP {response.status}" if response.status else response.text
+            print(f"\nError fetching {url}: {reason}")
+            self.failed[url] = reason
+        return None
 
     async def crawl_page(self, session: aiohttp.ClientSession, doc_path: str) -> Set[str]:
         """Crawl a single documentation page and extract references"""
         if doc_path in self.processed_urls:
             return set()
 
-        url = f'https://developer.apple.com/tutorials/data/documentation/{doc_path}.json'
+        url = page_url(doc_path)
 
         data = await self.fetch_json(session, url)
         if not data:
@@ -272,6 +252,7 @@ class DocumentationCrawler:
         for framework in self.frameworks:
             if framework not in FRAMEWORK_ROOTS:
                 print(f"Warning: Unknown framework '{framework}', skipping")
+                self.unknown_frameworks.append(framework)
                 continue
 
             await self.crawl_framework(framework)
@@ -316,6 +297,7 @@ async def main():
     parser.add_argument('--frameworks', nargs='+', help='Frameworks to crawl (default: all)')
     parser.add_argument('--output', default='.', help='Output directory (default: project directory)')
     parser.add_argument('--resume', action='store_true', help='Resume from previous state')
+    parser.add_argument('--rate', type=float, default=5.0, help='Maximum requests per second (default: 5)')
 
     args = parser.parse_args()
 
@@ -324,7 +306,8 @@ async def main():
 
     crawler = DocumentationCrawler(
         output_dir=output_dir,
-        frameworks=args.frameworks
+        frameworks=args.frameworks,
+        rate=args.rate
     )
 
     if args.resume:
@@ -332,8 +315,21 @@ async def main():
 
     await crawler.crawl_all()
 
+    if crawler.unknown_frameworks:
+        print(f"\nERROR: Unknown frameworks: {', '.join(crawler.unknown_frameworks)}")
+        print(f"Available frameworks: {', '.join(FRAMEWORK_ROOTS)}")
+        return 1
+
+    if crawler.failed:
+        print(f"\nWARNING: {len(crawler.failed)} pages could not be fetched, so some documentation may be missing:")
+        for url, reason in list(crawler.failed.items())[:10]:
+            print(f"  {url}  ({reason})")
+        print("Run discovery again to retry.")
+        return 1
+
     print("\nDiscovery complete!")
+    return 0
 
 
 if __name__ == '__main__':
-    asyncio.run(main())
+    sys.exit(asyncio.run(main()))

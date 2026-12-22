@@ -91,7 +91,7 @@ python scripts/01_discover_docs.py --resume
 
 **Output:** `index.json` with complete documentation hierarchy
 
-Check the page count when it finishes. The script reports completion even if every request fails, so a count of 1 page per framework means nothing was discovered.
+Pages are listed once, whatever capitalization Apple uses for them. If any page can't be fetched after retries, the script lists them and exits with an error. Run it again to retry.
 
 #### Step 2: Download JSON
 
@@ -105,7 +105,7 @@ python scripts/02_download_json.py
 python scripts/02_download_json.py --frameworks swift swiftui
 ```
 
-**Duration:** depends on size. In one run, SwiftData (1,090 pages) took about 70 seconds.
+**Duration:** about 1 minute per 300 pages at the default 5 requests/second. SwiftData (about 550 pages) takes a couple of minutes.
 
 **Output:**
 - `raw-json/` - Original Apple JSON
@@ -125,7 +125,7 @@ python scripts/03_json_to_markdown.py --frameworks swift swiftui
 
 **Output:** `markdown/` - Markdown files with YAML frontmatter
 
-SwiftData (1,090 pages) converted in about 7 seconds. On case-insensitive file systems (the macOS and Windows default), paths that differ only in capitalization share one file, so there can be fewer files than pages.
+SwiftData (about 550 pages) converts in a few seconds.
 
 ### Update System (Git-Like)
 
@@ -147,6 +147,8 @@ Modified pages:
 ```
 
 This detects changes to pages you already have. To find new pages, run discovery, download, and conversion again.
+
+The summary also counts pages that no longer exist on Apple's server (404) and pages it couldn't check, such as when the server sends no ETag.
 
 #### Show Status (`git status`)
 
@@ -174,7 +176,7 @@ python scripts/update_pull.py --no-convert
 - Changelog in `.docsync/changelog/`
 - Version snapshot
 
-After downloading, `update_pull.py` reconverts every page in the manifest, not only the changed ones.
+After downloading, `update_pull.py` reconverts every page in the frameworks that had changes, not only the changed pages.
 
 ## Directory Structure
 
@@ -189,6 +191,7 @@ Apple-Developer-Documentation-Offline-Archive/
 │   ├── update_check.py        # Check for updates (git fetch)
 │   ├── update_pull.py         # Download updates (git pull)
 │   ├── update_status.py       # Show status (git status)
+│   ├── common.py              # Shared rate limiter and request helpers
 │   └── requirements.txt       # Python dependencies
 │
 ├── raw-json/                  # Original Apple JSON
@@ -267,13 +270,16 @@ A full download of all default frameworks is estimated at 3-5 GB for JSON and Ma
 
 ## Rate Limiting & Performance
 
-| Script | Behavior |
-|--------|----------|
-| Discovery and download | Fetch in concurrent batches of 10. The configured limit of 5 requests/second isn't enforced across a batch, so the real rate can be several times higher. |
-| Update check | One request at a time, at most 10 per second (HEAD requests only) |
-| Update pull | One request at a time, at most 5 per second |
+All scripts share one rate limiter, which spaces out requests across every concurrent download.
 
-On a 429 response, discovery waits 10 seconds, and download and update pull wait 30 seconds before retrying. There is no exponential backoff.
+| Script | Default limit | Change with |
+|--------|---------------|-------------|
+| Discovery, download, and update pull | 5 requests/second | `--rate N` |
+| Update check (HEAD requests only) | 10 requests/second | `--rate N` |
+
+Raise the limit only if you're sure Apple's servers can take it.
+
+If a request gets a 429 or a server error (5xx), or the network fails, the script pauses all requests and retries up to 5 times. It waits for the time in the server's `Retry-After` header, or else 10 seconds, doubling each time up to 2 minutes.
 
 ## Troubleshooting
 
@@ -295,9 +301,13 @@ python scripts/update_check.py
 
 ### Rate Limiting (429 errors)
 
-Discovery, download, and update pull retry automatically after a pause. If issues persist:
+The scripts retry automatically after a pause. If a script still reports failed pages:
 - Wait 10-15 minutes
-- Resume with `--resume` flag (for discovery)
+- Run the script again. Download and update pull skip pages they already have, and discovery can continue with the `--resume` flag.
+
+### Pages listed twice (downloads from earlier versions)
+
+Earlier versions listed most pages twice, under different capitalization, so a download requested each page twice. To clean up an existing download, run `python scripts/02_download_json.py` once. It merges the duplicate manifest entries without downloading anything again. Then run `03_json_to_markdown.py` again. For new downloads, discover again without `--resume`.
 
 ### `CERTIFICATE_VERIFY_FAILED`
 
@@ -343,8 +353,6 @@ Download automatically skips pages that are already in the manifest.
 python scripts/update_check.py --frameworks swiftui
 python scripts/update_pull.py --frameworks swiftui
 ```
-
-With `--frameworks`, the update scripts skip the framework's main page.
 
 ### Command Help
 
@@ -429,7 +437,7 @@ python scripts/04_markdown_to_pdf.py --framework foundation --max-files 400
 | combine, mapkit | 150 |
 | swiftdata | 100 |
 
-`--max-files` takes the first files by folder depth and then by name. It doesn't select the most important pages, and a limited PDF doesn't cover the whole framework (SwiftData alone has over 1,000 pages). Without the flag, the script asks for confirmation before it includes more than the recommended number.
+`--max-files` takes the first files by folder depth and then by name. It doesn't select the most important pages, and a limited PDF doesn't cover the whole framework (SwiftData alone has over 500 pages). Without the flag, the script asks for confirmation before it includes more than the recommended number.
 
 **Test with smaller subset first:**
 

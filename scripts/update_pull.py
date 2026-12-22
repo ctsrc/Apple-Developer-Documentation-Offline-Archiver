@@ -8,7 +8,6 @@ import asyncio
 import aiohttp
 import json
 import hashlib
-import time
 from pathlib import Path
 from typing import Dict, List
 from tqdm import tqdm
@@ -17,26 +16,13 @@ from datetime import datetime
 import subprocess
 import sys
 
-
-class RateLimiter:
-    """Rate limiter to avoid overwhelming Apple's servers"""
-
-    def __init__(self, requests_per_second: float = 5.0):
-        self.delay = 1.0 / requests_per_second
-        self.last_request = 0.0
-
-    async def wait(self):
-        now = time.time()
-        time_since_last = now - self.last_request
-        if time_since_last < self.delay:
-            await asyncio.sleep(self.delay - time_since_last)
-        self.last_request = time.time()
+from common import RateLimiter, fetch, page_url, canonical_path, load_manifest_file
 
 
 class UpdatePuller:
     """Pulls documentation updates"""
 
-    def __init__(self, base_dir: Path):
+    def __init__(self, base_dir: Path, rate: float = 5.0):
         self.base_dir = Path(base_dir)
         self.docsync_dir = self.base_dir / '.docsync'
         self.raw_json_dir = self.base_dir / 'raw-json'
@@ -55,10 +41,7 @@ class UpdatePuller:
         }
 
         # Rate limiting
-        self.rate_limiter = RateLimiter(requests_per_second=5.0)
-
-        # User agent
-        self.user_agent = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36'
+        self.rate_limiter = RateLimiter(requests_per_second=rate)
 
     def load_manifest(self):
         """Load the current manifest"""
@@ -66,8 +49,7 @@ class UpdatePuller:
             print(f"Error: Manifest file not found: {self.manifest_file}")
             exit(1)
 
-        with open(self.manifest_file, 'r') as f:
-            self.manifest = json.load(f)
+        self.manifest = load_manifest_file(self.manifest_file)
 
     def save_manifest(self):
         """Save updated manifest"""
@@ -98,48 +80,45 @@ class UpdatePuller:
 
     async def download_page(self, session: aiohttp.ClientSession, page_info: Dict) -> bool:
         """Download a single updated page"""
-        await self.rate_limiter.wait()
-
         doc_path = page_info['path']
-        url = f'https://developer.apple.com/tutorials/data/documentation/{doc_path}.json'
-        headers = {'User-Agent': self.user_agent}
+        url = page_url(doc_path)
+        response = await fetch(session, url, self.rate_limiter)
 
-        try:
-            async with session.get(url, headers=headers) as response:
-                if response.status == 200:
-                    content = await response.text()
-                    data = json.loads(content)
-
-                    # Save JSON file
-                    output_file = self.raw_json_dir / f'{doc_path}.json'
-                    output_file.parent.mkdir(parents=True, exist_ok=True)
-
-                    with open(output_file, 'w') as f:
-                        json.dump(data, f, indent=2)
-
-                    # Update manifest
-                    self.manifest[doc_path]['last_modified'] = response.headers.get('Last-Modified', '')
-                    self.manifest[doc_path]['etag'] = response.headers.get('ETag', '')
-                    self.manifest[doc_path]['sha256'] = self.calculate_sha256(content)
-                    self.manifest[doc_path]['updated_at'] = datetime.now().isoformat()
-
-                    self.stats['downloaded'] += 1
-                    return True
-
-                elif response.status == 429:
-                    print(f"\nRate limited. Waiting 30 seconds...")
-                    await asyncio.sleep(30)
-                    return await self.download_page(session, page_info)
-
-                else:
-                    print(f"\nError {response.status}: {url}")
-                    self.stats['failed'] += 1
-                    return False
-
-        except Exception as e:
-            print(f"\nException downloading {doc_path}: {e}")
+        if response.status != 200:
+            reason = f"HTTP {response.status}" if response.status else response.text
+            print(f"\nFailed ({reason}): {url}")
             self.stats['failed'] += 1
             return False
+
+        try:
+            content = response.text
+            data = json.loads(content)
+        except ValueError as e:
+            print(f"\nInvalid JSON ({e}): {url}")
+            self.stats['failed'] += 1
+            return False
+
+        try:
+            # Save JSON file
+            output_file = self.raw_json_dir / f'{doc_path}.json'
+            output_file.parent.mkdir(parents=True, exist_ok=True)
+
+            with open(output_file, 'w') as f:
+                json.dump(data, f, indent=2)
+        except OSError as e:
+            print(f"\nCould not save {doc_path}: {e}")
+            self.stats['failed'] += 1
+            return False
+
+        # Update manifest
+        entry = self.manifest.setdefault(doc_path, {'url': url})
+        entry['last_modified'] = response.headers.get('Last-Modified', '')
+        entry['etag'] = response.headers.get('ETag', '')
+        entry['sha256'] = self.calculate_sha256(content)
+        entry['updated_at'] = datetime.now().isoformat()
+
+        self.stats['downloaded'] += 1
+        return True
 
     async def pull_updates(self, frameworks: list = None):
         """Pull all available updates"""
@@ -147,13 +126,18 @@ class UpdatePuller:
 
         # Load latest update check
         update_check = self.load_latest_update_check()
-        self.pages_to_update = update_check['updates']['modified']
+        # Results from an older version of the checker can list a page under several capitalizations
+        unique_pages = {}
+        for page in update_check['updates']['modified']:
+            path = canonical_path(page['path'])
+            unique_pages.setdefault(path, dict(page, path=path))
+        self.pages_to_update = list(unique_pages.values())
 
         # Filter by frameworks if specified
         if frameworks:
             self.pages_to_update = [
                 p for p in self.pages_to_update
-                if any(p['path'].startswith(f'{fw}/') for fw in frameworks)
+                if any(p['path'] == fw or p['path'].startswith(f'{fw}/') for fw in frameworks)
             ]
 
         if not self.pages_to_update:
@@ -194,12 +178,11 @@ class UpdatePuller:
             print("Warning: Markdown converter not found. Skipping conversion.")
             return
 
-        # Run converter for each updated page
-        # For simplicity, we'll just run the full converter
-        # In a production system, you'd want to convert only updated pages
+        # Convert the frameworks that have updated pages
+        frameworks = sorted({p['path'].split('/')[0] for p in self.pages_to_update})
         try:
             result = subprocess.run(
-                [sys.executable, str(converter_script), '--base-dir', str(self.base_dir)],
+                [sys.executable, str(converter_script), '--base-dir', str(self.base_dir), '--frameworks', *frameworks],
                 capture_output=True,
                 text=True
             )
@@ -284,12 +267,13 @@ async def main():
     parser.add_argument('--frameworks', nargs='+', help='Frameworks to update (default: all)')
     parser.add_argument('--base-dir', default='.', help='Base directory (default: project directory)')
     parser.add_argument('--no-convert', action='store_true', help='Skip Markdown conversion')
+    parser.add_argument('--rate', type=float, default=5.0, help='Maximum requests per second (default: 5)')
 
     args = parser.parse_args()
 
     base_dir = Path(__file__).parent.parent / args.base_dir if args.base_dir == '.' else Path(args.base_dir)
 
-    puller = UpdatePuller(base_dir=base_dir)
+    puller = UpdatePuller(base_dir=base_dir, rate=args.rate)
 
     # Pull updates
     await puller.pull_updates(frameworks=args.frameworks)

@@ -7,35 +7,19 @@ Checks for new and updated documentation (like git fetch)
 import asyncio
 import aiohttp
 import json
-import hashlib
 from pathlib import Path
 from typing import Dict, Set
 from tqdm import tqdm
 import argparse
 from datetime import datetime
 
-
-class RateLimiter:
-    """Rate limiter to avoid overwhelming Apple's servers"""
-
-    def __init__(self, requests_per_second: float = 10.0):
-        import time
-        self.delay = 1.0 / requests_per_second
-        self.last_request = 0.0
-        self.time = time
-
-    async def wait(self):
-        now = self.time.time()
-        time_since_last = now - self.last_request
-        if time_since_last < self.delay:
-            await asyncio.sleep(self.delay - time_since_last)
-        self.last_request = self.time.time()
+from common import RateLimiter, fetch, page_url, load_manifest_file
 
 
 class UpdateChecker:
     """Checks for documentation updates"""
 
-    def __init__(self, base_dir: Path):
+    def __init__(self, base_dir: Path, rate: float = 10.0):
         self.base_dir = Path(base_dir)
         self.docsync_dir = self.base_dir / '.docsync'
         self.manifest_file = self.docsync_dir / 'manifest.json'
@@ -46,13 +30,13 @@ class UpdateChecker:
             'new': [],
             'modified': [],
             'unchanged': [],
+            'deleted': [],
+            'unchecked': [],  # No ETag, network error, or unexpected response
         }
+        self.checked = 0
 
         # Rate limiting
-        self.rate_limiter = RateLimiter(requests_per_second=10.0)
-
-        # User agent
-        self.user_agent = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36'
+        self.rate_limiter = RateLimiter(requests_per_second=rate)
 
     def load_manifest(self):
         """Load the current manifest"""
@@ -61,32 +45,23 @@ class UpdateChecker:
             print("Please run 02_download_json.py first to download the initial documentation")
             exit(1)
 
-        with open(self.manifest_file, 'r') as f:
-            self.manifest = json.load(f)
+        self.manifest = load_manifest_file(self.manifest_file)
 
     async def check_page_etag(self, session: aiohttp.ClientSession, doc_path: str, current_etag: str) -> str:
         """Check if a page has been updated using ETag"""
-        await self.rate_limiter.wait()
+        response = await fetch(session, page_url(doc_path), self.rate_limiter, method='HEAD')
 
-        url = f'https://developer.apple.com/tutorials/data/documentation/{doc_path}.json'
-        headers = {'User-Agent': self.user_agent}
-
-        try:
-            async with session.head(url, headers=headers) as response:
-                if response.status == 200:
-                    new_etag = response.headers.get('ETag', '')
-                    if new_etag and new_etag != current_etag:
-                        return 'modified'
-                    else:
-                        return 'unchanged'
-                elif response.status == 404:
-                    return 'deleted'
-                else:
-                    return 'unknown'
-
-        except Exception as e:
-            print(f"\nError checking {doc_path}: {e}")
+        if response.status == 200:
+            new_etag = response.headers.get('ETag', '')
+            if not new_etag:
+                return 'unknown'  # The server sent no ETag, so there is nothing to compare
+            return 'modified' if new_etag != current_etag else 'unchanged'
+        elif response.status == 404:
+            return 'deleted'
+        elif response.status == 0:
+            print(f"\nError checking {doc_path}: {response.text}")
             return 'error'
+        return 'unknown'
 
     async def check_all_pages(self, frameworks: list = None):
         """Check all pages for updates"""
@@ -96,11 +71,12 @@ class UpdateChecker:
         if frameworks:
             pages_to_check = {
                 k: v for k, v in self.manifest.items()
-                if any(k.startswith(f'{fw}/') for fw in frameworks)
+                if any(k == fw or k.startswith(f'{fw}/') for fw in frameworks)
             }
         else:
             pages_to_check = self.manifest
 
+        self.checked = len(pages_to_check)
         print(f"\nChecking {len(pages_to_check)} pages for updates...")
 
         async with aiohttp.ClientSession() as session:
@@ -118,6 +94,10 @@ class UpdateChecker:
                         })
                     elif status == 'unchanged':
                         self.updates['unchanged'].append(doc_path)
+                    elif status == 'deleted':
+                        self.updates['deleted'].append(doc_path)
+                    else:
+                        self.updates['unchecked'].append(doc_path)
 
                     pbar.update(1)
 
@@ -136,9 +116,11 @@ class UpdateChecker:
         cache_data = {
             'timestamp': datetime.now().isoformat(),
             'updates': self.updates,
-            'total_checked': len(self.manifest),
+            'total_checked': self.checked,
             'modified_count': len(self.updates['modified']),
             'unchanged_count': len(self.updates['unchanged']),
+            'deleted_count': len(self.updates['deleted']),
+            'unchecked_count': len(self.updates['unchecked']),
         }
 
         with open(cache_file, 'w') as f:
@@ -168,12 +150,19 @@ class UpdateChecker:
             print(f"\nTo download updates, run:")
             print(f"  python scripts/update_pull.py")
 
+        elif self.updates['unchecked']:
+            print("\n No changes found, but some pages could not be checked.")
+
         else:
             print("\n All documentation is up to date!")
 
-        print(f"\nChecked: {len(self.manifest)} pages")
+        print(f"\nChecked: {self.checked} pages")
         print(f"Modified: {len(self.updates['modified'])}")
         print(f"Unchanged: {len(self.updates['unchanged'])}")
+        if self.updates['deleted']:
+            print(f"No longer on Apple's server (404): {len(self.updates['deleted'])}")
+        if self.updates['unchecked']:
+            print(f"Could not check: {len(self.updates['unchecked'])} (no ETag, a network error, or an unexpected response)")
         print("="*70)
 
 
@@ -181,12 +170,13 @@ async def main():
     parser = argparse.ArgumentParser(description='Check for Apple documentation updates')
     parser.add_argument('--frameworks', nargs='+', help='Frameworks to check (default: all)')
     parser.add_argument('--base-dir', default='.', help='Base directory (default: project directory)')
+    parser.add_argument('--rate', type=float, default=10.0, help='Maximum requests per second (default: 10)')
 
     args = parser.parse_args()
 
     base_dir = Path(__file__).parent.parent / args.base_dir if args.base_dir == '.' else Path(args.base_dir)
 
-    checker = UpdateChecker(base_dir=base_dir)
+    checker = UpdateChecker(base_dir=base_dir, rate=args.rate)
     await checker.check_all_pages(frameworks=args.frameworks)
 
     # Save results

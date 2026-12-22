@@ -8,33 +8,19 @@ import asyncio
 import aiohttp
 import json
 import hashlib
-import time
 from pathlib import Path
 from typing import Dict, Set
 from tqdm import tqdm
 import argparse
 from datetime import datetime
 
-
-class RateLimiter:
-    """Rate limiter to avoid overwhelming Apple's servers"""
-
-    def __init__(self, requests_per_second: float = 5.0):
-        self.delay = 1.0 / requests_per_second
-        self.last_request = 0.0
-
-    async def wait(self):
-        now = time.time()
-        time_since_last = now - self.last_request
-        if time_since_last < self.delay:
-            await asyncio.sleep(self.delay - time_since_last)
-        self.last_request = time.time()
+from common import RateLimiter, fetch, page_url, canonical_path, load_manifest_file
 
 
 class DocumentationDownloader:
     """Downloads all documentation JSON files"""
 
-    def __init__(self, base_dir: Path, index_file: Path):
+    def __init__(self, base_dir: Path, index_file: Path, rate: float = 5.0):
         self.base_dir = Path(base_dir)
         self.index_file = Path(index_file)
 
@@ -59,10 +45,7 @@ class DocumentationDownloader:
         }
 
         # Rate limiting
-        self.rate_limiter = RateLimiter(requests_per_second=5.0)
-
-        # User agent
-        self.user_agent = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36'
+        self.rate_limiter = RateLimiter(requests_per_second=rate)
 
     def load_index(self) -> Dict:
         """Load the discovery index"""
@@ -73,8 +56,7 @@ class DocumentationDownloader:
         """Load existing manifest if it exists"""
         manifest_file = self.docsync_dir / 'manifest.json'
         if manifest_file.exists():
-            with open(manifest_file, 'r') as f:
-                self.manifest = json.load(f)
+            self.manifest = load_manifest_file(manifest_file)
             print(f"Loaded existing manifest with {len(self.manifest)} entries")
 
     def save_manifest(self):
@@ -89,60 +71,50 @@ class DocumentationDownloader:
 
     async def download_page(self, session: aiohttp.ClientSession, doc_path: str) -> bool:
         """Download a single documentation page"""
-        await self.rate_limiter.wait()
+        url = page_url(doc_path)
+        response = await fetch(session, url, self.rate_limiter)
 
-        url = f'https://developer.apple.com/tutorials/data/documentation/{doc_path}.json'
-        headers = {'User-Agent': self.user_agent}
-
-        try:
-            async with session.get(url, headers=headers) as response:
-                if response.status == 200:
-                    content = await response.text()
-                    data = json.loads(content)
-
-                    # Save JSON file
-                    output_file = self.raw_json_dir / f'{doc_path}.json'
-                    output_file.parent.mkdir(parents=True, exist_ok=True)
-
-                    with open(output_file, 'w') as f:
-                        json.dump(data, f, indent=2)
-
-                    # Update manifest
-                    self.manifest[doc_path] = {
-                        'url': url,
-                        'local_path': str(output_file.relative_to(self.base_dir)),
-                        'last_modified': response.headers.get('Last-Modified', ''),
-                        'etag': response.headers.get('ETag', ''),
-                        'sha256': self.calculate_sha256(content),
-                        'downloaded_at': datetime.now().isoformat(),
-                        'title': data.get('metadata', {}).get('title', ''),
-                        'role': data.get('metadata', {}).get('role', ''),
-                    }
-
-                    self.downloaded.add(doc_path)
-                    self.stats['downloaded'] += 1
-                    return True
-
-                elif response.status == 404:
-                    print(f"\n404 Not Found: {url}")
-                    self.stats['failed'] += 1
-                    return False
-
-                elif response.status == 429:
-                    # Rate limited
-                    print(f"\nRate limited. Waiting 30 seconds...")
-                    await asyncio.sleep(30)
-                    return await self.download_page(session, doc_path)
-
-                else:
-                    print(f"\nError {response.status}: {url}")
-                    self.stats['failed'] += 1
-                    return False
-
-        except Exception as e:
-            print(f"\nException downloading {doc_path}: {e}")
+        if response.status != 200:
+            reason = f"HTTP {response.status}" if response.status else response.text
+            print(f"\nFailed ({reason}): {url}")
             self.stats['failed'] += 1
             return False
+
+        try:
+            content = response.text
+            data = json.loads(content)
+        except ValueError as e:
+            print(f"\nInvalid JSON ({e}): {url}")
+            self.stats['failed'] += 1
+            return False
+
+        try:
+            # Save JSON file
+            output_file = self.raw_json_dir / f'{doc_path}.json'
+            output_file.parent.mkdir(parents=True, exist_ok=True)
+
+            with open(output_file, 'w') as f:
+                json.dump(data, f, indent=2)
+
+            # Update manifest
+            self.manifest[doc_path] = {
+                'url': url,
+                'local_path': str(output_file.relative_to(self.base_dir)),
+                'last_modified': response.headers.get('Last-Modified', ''),
+                'etag': response.headers.get('ETag', ''),
+                'sha256': self.calculate_sha256(content),
+                'downloaded_at': datetime.now().isoformat(),
+                'title': data.get('metadata', {}).get('title', ''),
+                'role': data.get('metadata', {}).get('role', ''),
+            }
+        except OSError as e:
+            print(f"\nCould not save {doc_path}: {e}")
+            self.stats['failed'] += 1
+            return False
+
+        self.downloaded.add(doc_path)
+        self.stats['downloaded'] += 1
+        return True
 
     async def download_all(self, frameworks: list = None):
         """Download all pages from index"""
@@ -164,10 +136,14 @@ class DocumentationDownloader:
             for framework_pages in index['frameworks'].values():
                 pages_to_download.extend(framework_pages)
 
+        # A page can be listed under several capitalizations. Apple's URLs are
+        # case-insensitive, so keep one copy of each.
+        pages_to_download = list(dict.fromkeys(canonical_path(p) for p in pages_to_download))
+
         # Filter out already downloaded (if resuming)
-        if self.manifest:
-            pages_to_download = [p for p in pages_to_download if p not in self.manifest]
-            self.stats['skipped'] = len(self.manifest)
+        already_downloaded = [p for p in pages_to_download if p in self.manifest]
+        pages_to_download = [p for p in pages_to_download if p not in self.manifest]
+        self.stats['skipped'] = len(already_downloaded)
 
         self.stats['total'] = len(pages_to_download)
 
@@ -237,6 +213,7 @@ async def main():
     parser.add_argument('--frameworks', nargs='+', help='Frameworks to download (default: all)')
     parser.add_argument('--base-dir', default='.', help='Base directory (default: project directory)')
     parser.add_argument('--index', default='./index.json', help='Index file from discovery step')
+    parser.add_argument('--rate', type=float, default=5.0, help='Maximum requests per second (default: 5)')
 
     args = parser.parse_args()
 
@@ -248,7 +225,7 @@ async def main():
         print("Please run 01_discover_docs.py first to create the index")
         return
 
-    downloader = DocumentationDownloader(base_dir=base_dir, index_file=index_file)
+    downloader = DocumentationDownloader(base_dir=base_dir, index_file=index_file, rate=args.rate)
     await downloader.download_all(frameworks=args.frameworks)
 
     # Create initial version snapshot
