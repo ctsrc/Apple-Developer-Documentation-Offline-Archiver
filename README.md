@@ -1,13 +1,17 @@
 # Apple Developer Documentation Offline Archive
 
-Download and maintain a complete offline archive of Apple Developer Documentation in AI-optimized formats (Markdown + JSON), with git-like incremental updates.
+Download and maintain a complete offline archive of Apple Developer Documentation.
+
+## Recommendation for use with AI
+
+You are better off handing the original JSON downloaded by these scripts
+to an LLM, than to give it the converted Markdown that these scripts produce,
+when you are working with an LLM and you want it to read the offline docs.
 
 ## Features
 
 - **Offline Access** - Complete documentation available without internet
-- **AI-Optimized** - Clean Markdown format perfect for AI/LLM processing
-- **Git-Like Updates** - Incremental updates with `check`, `pull`, and `status` commands
-- **Multiple Formats** - Raw JSON + AI-friendly Markdown
+- **Multiple Formats** - Raw JSON + Markdown
 - **Smart Caching** - Only downloads changed pages using ETags
 - **Resume Support** - Continue interrupted downloads
 - **Framework Selection** - Download only what you need
@@ -39,7 +43,7 @@ python scripts/update_pull.py
 
 ### Prerequisites
 
-- Python 3.9 to 3.13. Python 3.8 also works on Intel Macs (including macOS 10.15 Catalina) and x86_64 Linux. The pinned dependencies have no prebuilt packages for Python 3.14.
+- Python 3.8 to 3.13. Works on macOS 10.15 Catalina. The pinned dependencies have no prebuilt packages for Python 3.14.
 - Free disk space, depending on the frameworks you download
 - Internet connection for downloads and updates
 
@@ -59,11 +63,13 @@ pip install --upgrade pip
 pip install -r scripts/requirements.txt
 ```
 
-If pip tries to compile a package and fails, add `--only-binary=:all:` to the install command.
+If pip tries to compile a package and fails, ask your LLM what to do.
 
 3. **Optional: PDF Support** (not required for Markdown/JSON)
 
-PDF generation needs [pandoc](https://pandoc.org/) and XeLaTeX. See [Generate PDF Documentation](#generate-pdf-documentation).
+PDF generation needs [pandoc](https://pandoc.org/) and XeLaTeX.
+
+See [Generate PDF Documentation](#generate-pdf-documentation).
 
 ## Usage
 
@@ -127,9 +133,9 @@ python scripts/03_json_to_markdown.py --frameworks swift swiftui
 
 SwiftData (about 550 pages) converts in a few seconds.
 
-### Update System (Git-Like)
+### Update System
 
-#### Check for Updates (`git fetch`)
+#### Check for Updates
 
 ```bash
 python scripts/update_check.py
@@ -150,7 +156,7 @@ This detects changes to pages you already have. To find new pages, run discovery
 
 The summary also counts pages that no longer exist on Apple's server (404) and pages it couldn't check, such as when the server sends no ETag.
 
-#### Show Status (`git status`)
+#### Show Status
 
 ```bash
 python scripts/update_status.py
@@ -158,7 +164,7 @@ python scripts/update_status.py
 
 Shows current documentation state, last update check, and available updates.
 
-#### Pull Updates (`git pull`)
+#### Pull Updates
 
 ```bash
 # Download all updates
@@ -188,9 +194,9 @@ Apple-Developer-Documentation-Offline-Archive/
 │   ├── 03_json_to_markdown.py # JSON → Markdown converter
 │   ├── 04_markdown_to_pdf.py  # Generate PDFs from Markdown
 │   ├── 05_markdown_to_html.py # Generate browsable HTML site
-│   ├── update_check.py        # Check for updates (git fetch)
-│   ├── update_pull.py         # Download updates (git pull)
-│   ├── update_status.py       # Show status (git status)
+│   ├── update_check.py        # Check for updates
+│   ├── update_pull.py         # Download updates
+│   ├── update_status.py       # Show status
 │   ├── common.py              # Shared rate limiter and request helpers
 │   └── requirements.txt       # Python dependencies
 │
