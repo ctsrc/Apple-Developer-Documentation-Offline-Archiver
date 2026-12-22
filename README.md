@@ -194,6 +194,7 @@ Apple-Developer-Documentation-Offline-Archive/
 │   ├── common.py              # Shared rate limiter and request helpers
 │   └── requirements.txt       # Python dependencies
 │
+├── tests/                     # Unit and integration tests
 ├── raw-json/                  # Original Apple JSON
 ├── markdown/                  # Markdown, one folder per framework
 ├── pdf/                       # Optional PDFs
@@ -555,6 +556,16 @@ This tool downloads publicly available Apple Developer Documentation for offline
 - For personal, non-commercial use only
 - Download only what you need, to limit the load on Apple's servers
 - Not affiliated with or endorsed by Apple
+
+## Running the Tests
+
+The tests use Python's built-in `unittest` and a mock copy of Apple's server, so they need no network access and no extra packages:
+
+```bash
+python -m unittest discover -s tests
+```
+
+They take about 15 seconds. `pytest tests` also works if you have pytest installed.
 
 ## Contributing
 
