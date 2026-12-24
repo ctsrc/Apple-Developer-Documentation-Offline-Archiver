@@ -225,6 +225,8 @@ Offline Archive
 
         # Save combined markdown
         combined_md_file = self.pdf_dir / f'{framework}_combined.md'
+        # Names such as design/human-interface-guidelines go in a subfolder
+        combined_md_file.parent.mkdir(parents=True, exist_ok=True)
         with open(combined_md_file, 'w', encoding='utf-8') as f:
             f.write(combined_md)
 

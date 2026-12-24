@@ -6,6 +6,7 @@ from unittest import mock
 
 import common
 from helpers import MockServerTestCase, load_script, quiet, run
+from mock_apple import catalog, navigator
 
 discovery = load_script('01_discover_docs.py')
 
@@ -45,12 +46,6 @@ class NormalizeIdentifierTests(unittest.TestCase):
 
 
 class CrawlTests(MockServerTestCase):
-    def setUp(self):
-        super().setUp()
-        patcher = mock.patch.dict(discovery.FRAMEWORK_ROOTS, {'demo': 'unused'})
-        patcher.start()
-        self.addCleanup(patcher.stop)
-
     def crawl(self, rate=1000.0):
         crawler = discovery.DocumentationCrawler(self.dir, ['demo'], rate=rate)
         run(crawler.crawl_all())
@@ -114,6 +109,88 @@ class CrawlTests(MockServerTestCase):
         self.crawl(rate=10.0)  # About 2.6 seconds for 26 pages
         # The old limiter let each batch of 10 through at once
         self.assertLessEqual(self.server.peak_requests_per_second(), 12)
+
+
+class NavigatorIndexTests(MockServerTestCase):
+    def setUp(self):
+        super().setUp()
+        self.server.indexes['demo'] = navigator(
+            ('/documentation/demo', ['/documentation/demo/widget', '/documentation/demo/gadget']),
+            '/documentation/swiftui/view')  # Indexes can list other frameworks' pages
+
+    def crawl(self):
+        crawler = discovery.DocumentationCrawler(self.dir, ['demo'], rate=1000.0)
+        run(crawler.crawl_all())
+        return crawler
+
+    def read_index(self):
+        return json.loads((self.dir / 'index.json').read_text())
+
+    def test_the_index_lists_the_pages_without_requesting_them(self):
+        self.crawl()
+        index = self.read_index()
+        self.assertEqual(sorted(index['frameworks']['demo']), ['demo', 'demo/gadget', 'demo/widget'])
+        self.assertEqual(list(index['frameworks']), ['demo'])
+        self.assertEqual(index['indexed_roots'], ['demo'])
+        self.assertEqual(self.server.gets(), [])
+
+    def test_a_framework_seen_in_the_index_is_added_to_the_root_list(self):
+        self.crawl()
+        self.assertEqual(list(self.read_roots()), ['demo', 'swiftui'])
+
+    def test_a_failing_index_is_reported_instead_of_crawling(self):
+        self.server.queue('index/demo', 503, times=common.MAX_RETRIES + 1)
+        crawler = self.crawl()
+        self.assertEqual(len(crawler.failed), 1)
+        self.assertEqual(self.server.gets(), [])
+
+
+class AllRootsTests(MockServerTestCase):
+    def setUp(self):
+        super().setUp()
+        self.server.pages['technologies'] = catalog('/documentation/demo', '/documentation/newkit')
+        self.server.pages['newkit'] = {'metadata': {'title': 'NewKit'}}
+        self.server.pages['swift'] = {'metadata': {'title': 'Swift'}}
+        self.server.pages['swift/array'] = {'metadata': {'title': 'Array'}}
+        self.server.pages['design/guide'] = {
+            'metadata': {'title': 'Guide'},
+            'references': {'a': {'type': 'topic', 'url': '/design/guide/color'}}}
+        self.server.pages['design/guide/color'] = {'metadata': {'title': 'Color'}}
+
+    def main(self, *args):
+        argv = ['01_discover_docs.py', '--output', str(self.dir), '--rate', '1000', *args]
+        with mock.patch.object(sys, 'argv', argv):
+            code = run(discovery.main())
+        index = self.dir / 'index.json'
+        return code, json.loads(index.read_text())['frameworks'] if index.exists() else {}
+
+    def test_a_run_over_everything_includes_catalog_and_linked_roots(self):
+        code, frameworks = self.main()
+        self.assertEqual(code, 0)
+        # demo was listed, newkit is in the catalog, and demo links to swift
+        self.assertEqual(sorted(frameworks), ['demo', 'newkit', 'swift'])
+        self.assertEqual(sorted(self.read_roots()), ['demo', 'newkit', 'swift'])
+
+    def test_no_update_roots_leaves_the_catalog_alone(self):
+        code, frameworks = self.main('--no-update-roots')
+        self.assertNotIn('newkit', frameworks)
+        self.assertEqual(self.server.gets('technologies'), [])
+
+    def test_a_requested_framework_that_apple_added_is_found(self):
+        code, frameworks = self.main('--frameworks', 'NewKit')
+        self.assertEqual((code, list(frameworks)), (0, ['newkit']))
+
+    def test_design_selects_every_design_root(self):
+        self.write_roots('demo', 'design/guide')
+        code, frameworks = self.main('--frameworks', 'design')
+        self.assertEqual(code, 0)
+        self.assertEqual(sorted(frameworks['design/guide']), ['design/guide', 'design/guide/color'])
+        self.assertIn('design--guide', self.server.index_requests)
+
+    def test_a_root_with_no_page_is_not_listed(self):
+        self.write_roots('demo', 'gone')
+        code, frameworks = self.main('--frameworks', 'gone')
+        self.assertEqual((code, frameworks), (0, {}))
 
 
 if __name__ == '__main__':

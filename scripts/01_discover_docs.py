@@ -1,11 +1,16 @@
 #!/usr/bin/env python3
 """
 Apple Documentation Discovery Crawler
-Recursively discovers all documentation pages through Apple's JSON API
+Discovers documentation pages through Apple's JSON API.
+
+For each root in framework_roots.json, the pages come from Apple's navigator
+index (one request per root). Roots without an index are crawled by following
+links from page to page.
 """
 
 import asyncio
 import aiohttp
+import copy
 import json
 import sys
 from pathlib import Path
@@ -13,30 +18,40 @@ from typing import Set, Dict, List
 from tqdm import tqdm
 import argparse
 
-from common import RateLimiter, fetch, page_url, canonical_path
+from common import (RateLimiter, fetch, page_url, data_root, canonical_path, doc_path_from_link,
+                    extract_references, root_of, matches_frameworks)
+import update_roots
+from update_roots import load_roots, save_roots, add_root, refresh_from_catalog
 
 
-# Framework root URLs
-FRAMEWORK_ROOTS = {
-    'swift': 'https://developer.apple.com/tutorials/data/documentation/swift.json',
-    'swiftui': 'https://developer.apple.com/tutorials/data/documentation/swiftui.json',
-    'uikit': 'https://developer.apple.com/tutorials/data/documentation/uikit.json',
-    'foundation': 'https://developer.apple.com/tutorials/data/documentation/foundation.json',
-    'coredata': 'https://developer.apple.com/tutorials/data/documentation/coredata.json',
-    'combine': 'https://developer.apple.com/tutorials/data/documentation/combine.json',
-    'swiftdata': 'https://developer.apple.com/tutorials/data/documentation/swiftdata.json',
-    'coreml': 'https://developer.apple.com/tutorials/data/documentation/coreml.json',
-    'mapkit': 'https://developer.apple.com/tutorials/data/documentation/mapkit.json',
-    'avfoundation': 'https://developer.apple.com/tutorials/data/documentation/avfoundation.json',
-}
+def navigator_pages(index: dict) -> Dict[str, dict]:
+    """{page path: node} for every page a navigator index lists, in all languages"""
+    pages = {}
+    stack = [node for tree in index['interfaceLanguages'].values() for node in tree]
+    while stack:
+        node = stack.pop()
+        stack.extend(node.get('children', []))
+        path = doc_path_from_link(node.get('path', ''))
+        if path:
+            pages.setdefault(path, node)
+    return pages
 
 
 class DocumentationCrawler:
     """Crawls Apple's documentation API to discover all pages"""
 
-    def __init__(self, output_dir: Path, frameworks: List[str] = None, rate: float = 5.0):
+    def __init__(self, output_dir: Path, frameworks: List[str] = None, rate: float = 5.0,
+                 roots_file: Path = None, refresh_catalog: bool = False):
         self.output_dir = Path(output_dir)
-        self.frameworks = frameworks or list(FRAMEWORK_ROOTS.keys())
+        self.requested = [canonical_path(f) for f in frameworks] if frameworks else None  # None = all
+        self.refresh_catalog = refresh_catalog
+
+        # Root list
+        self.roots_file = roots_file
+        self.roots = load_roots(roots_file)
+        self._saved_roots = copy.deepcopy(self.roots)
+        self.new_roots: List[str] = []
+        self.indexed_roots: Set[str] = set()  # Roots listed from a navigator index
 
         # State tracking
         self.discovered_urls: Set[str] = set()
@@ -74,80 +89,90 @@ class DocumentationCrawler:
             print(f"Resumed: {len(self.processed_urls)} processed, {len(self.discovered_urls) - len(self.processed_urls)} remaining")
 
     def normalize_identifier(self, identifier: str) -> str:
-        """Normalize Apple doc identifier to path format
+        """Normalize an Apple doc identifier or link to a page path"""
+        return doc_path_from_link(identifier)
 
-        Converts:
-        - doc://com.apple.foundation/documentation/Foundation/NSString -> foundation/NSString
-        - /documentation/swift/string -> swift/string
-        - swift/string -> swift/string
+    def note_root(self, name: str):
+        """List a root met in a link if the root list doesn't have it yet"""
+        if add_root(self.roots, name):
+            self.new_roots.append(name)
+
+    def save_roots_if_changed(self):
+        if self.roots != self._saved_roots:
+            save_roots(self.roots, self.roots_file)
+            self._saved_roots = copy.deepcopy(self.roots)
+
+    async def update_roots(self, session: aiohttp.ClientSession):
+        """Add the roots in Apple's technology catalog"""
+        added, error = await refresh_from_catalog(session, self.rate_limiter, self.roots)
+        if error:
+            print(f"\nWarning: could not update the root list from Apple's catalog: {error}")
+            self.failed[page_url('technologies')] = error
+        elif added:
+            print(f"Roots added from Apple's catalog: {len(added)}")
+            self.new_roots.extend(added)
+
+    def select_roots(self) -> List[str]:
+        """Every listed root, or the ones that --frameworks names"""
+        names = sorted(self.roots['roots'])
+        self.unknown_frameworks = []
+        if self.requested is None:
+            return names
+
+        selected = []
+        for request in self.requested:
+            # 'design' and 'tutorials' stand for every root under them
+            matches = [name for name in names if matches_frameworks(name, [request])]
+            if not matches:
+                self.unknown_frameworks.append(request)
+            selected.extend(name for name in matches if name not in selected)
+        return selected
+
+    async def read_navigator_index(self, session: aiohttp.ClientSession, framework: str) -> bool:
+        """List a framework's pages from Apple's navigator index.
+
+        Returns False if there is no usable index, so the framework has to be
+        crawled page by page instead.
         """
-        # Remove doc:// prefix if present
-        if identifier.startswith('doc://'):
-            # Format: doc://com.apple.FRAMEWORK/documentation/PATH
-            identifier = identifier.replace('doc://', '')
-            # Remove com.apple. prefix
-            if identifier.startswith('com.apple.'):
-                identifier = identifier.replace('com.apple.', '', 1)
-            # Extract path after /documentation/
-            if '/documentation/' in identifier:
-                parts = identifier.split('/documentation/', 1)
-                if len(parts) == 2:
-                    path = parts[1]
-                    # Path often starts with framework name in CamelCase
-                    # e.g., "Foundation/NSString" or "VideoToolbox/VTSession..."
-                    # Just use the path directly (lowercase first segment is the framework)
-                    if '/' in path:
-                        # Convert first segment to lowercase to get framework
-                        path_parts = path.split('/', 1)
-                        framework = path_parts[0].lower()
-                        rest = path_parts[1]
-                        identifier = f"{framework}/{rest}"
-                    else:
-                        # Single segment, just lowercase it
-                        identifier = path.lower()
+        url = f"{data_root()}/index/{framework.replace('/', '--')}"
+        response = await fetch(session, url, self.rate_limiter)
+        if 400 <= response.status < 500 and response.status != 429:
+            return False
+        if response.status != 200:
+            # Don't answer a failing server with thousands of page requests
+            reason = f"HTTP {response.status}" if response.status else response.text
+            print(f"\nError fetching {url}: {reason}")
+            self.failed[url] = reason
+            return True
 
-        # Remove leading /documentation/ if present
-        if identifier.startswith('/documentation/'):
-            identifier = identifier.replace('/documentation/', '', 1)
+        try:
+            pages = navigator_pages(json.loads(response.text))
+        except (ValueError, KeyError, TypeError, AttributeError) as e:
+            print(f"\nUnreadable navigator index, crawling instead: {url} ({e!r})")
+            return False
 
-        # The same page appears with different capitalization in different
-        # parts of Apple's JSON, so use one lowercase form
-        return canonical_path(identifier)
+        # An index can cover more than one framework
+        inside = {}
+        for path, node in pages.items():
+            if matches_frameworks(path, [framework]):
+                inside[path] = node
+            else:
+                self.note_root(root_of(path))
+        if not set(inside) - {framework}:
+            return False
 
-    def extract_references_from_json(self, data: dict, base_path: str) -> Set[str]:
-        """Extract all documentation references from JSON data"""
-        references = set()
-
-        # Extract from topicSections
-        if 'topicSections' in data:
-            for section in data['topicSections']:
-                if 'identifiers' in section:
-                    for identifier in section['identifiers']:
-                        normalized = self.normalize_identifier(identifier)
-                        if normalized:
-                            references.add(normalized)
-
-        # Extract from references section
-        if 'references' in data:
-            for ref_id, ref_data in data['references'].items():
-                if isinstance(ref_data, dict) and ref_data.get('type') in ['topic', 'method', 'property', 'class', 'structure', 'protocol', 'enum']:
-                    if 'url' in ref_data:
-                        # Convert relative URL to full path
-                        url = ref_data['url']
-                        normalized = self.normalize_identifier(url)
-                        if normalized:
-                            references.add(normalized)
-
-        # Extract from relationships
-        if 'relationshipsSections' in data:
-            for section in data.get('relationshipsSections', []):
-                if 'identifiers' in section:
-                    for identifier in section['identifiers']:
-                        normalized = self.normalize_identifier(identifier)
-                        if normalized:
-                            references.add(normalized)
-
-        return references
+        inside.setdefault(framework, {})
+        for path, node in inside.items():
+            self.discovered_urls.add(path)
+            self.processed_urls.add(path)
+            self.url_metadata[path] = {
+                'url': page_url(path),
+                'title': node.get('title', ''),
+                'role': node.get('type', ''),
+            }
+        self.indexed_roots.add(framework)
+        print(f"  {len(inside)} pages listed in the navigator index")
+        return True
 
     async def fetch_json(self, session: aiohttp.ClientSession, url: str) -> dict:
         """Fetch JSON data from URL with rate limiting and retries"""
@@ -186,7 +211,7 @@ class DocumentationCrawler:
         }
 
         # Extract new references
-        references = self.extract_references_from_json(data, doc_path)
+        references = extract_references(data)
 
         # Mark as processed
         self.processed_urls.add(doc_path)
@@ -197,65 +222,84 @@ class DocumentationCrawler:
 
         return references
 
-    async def crawl_framework(self, framework: str):
-        """Crawl all documentation for a single framework"""
-        print(f"\nCrawling {framework}...")
+    async def crawl_framework(self, session: aiohttp.ClientSession, framework: str):
+        """Discover all documentation for a single framework"""
+        print(f"\nDiscovering {framework}...")
+        if await self.read_navigator_index(session, framework):
+            return
 
-        # Initialize with framework root
-        root_path = framework
-        self.discovered_urls.add(root_path)
+        # No index: start at the framework root and follow links
+        self.discovered_urls.add(framework)
 
-        async with aiohttp.ClientSession() as session:
-            while True:
-                # Find unprocessed URLs
-                to_process = self.discovered_urls - self.processed_urls
+        while True:
+            # Find this framework's unprocessed URLs
+            to_process = [p for p in self.discovered_urls - self.processed_urls
+                          if matches_frameworks(p, [framework])]
 
-                if not to_process:
-                    break
+            if not to_process:
+                break
 
-                # Create progress bar
-                if self.pbar:
-                    self.pbar.close()
-                self.pbar = tqdm(total=len(to_process), desc=f"{framework} pages")
+            # Create progress bar
+            if self.pbar:
+                self.pbar.close()
+            self.pbar = tqdm(total=len(to_process), desc=f"{framework} pages")
 
-                # Process pages in batches
-                batch_size = 10
-                to_process_list = list(to_process)
+            # Process pages in batches
+            batch_size = 10
 
-                for i in range(0, len(to_process_list), batch_size):
-                    batch = to_process_list[i:i+batch_size]
+            for i in range(0, len(to_process), batch_size):
+                batch = to_process[i:i+batch_size]
 
-                    # Fetch batch concurrently
-                    tasks = [self.crawl_page(session, doc_path) for doc_path in batch]
-                    results = await asyncio.gather(*tasks)
+                # Fetch batch concurrently
+                tasks = [self.crawl_page(session, doc_path) for doc_path in batch]
+                results = await asyncio.gather(*tasks)
 
-                    # Add new discovered URLs (only from current framework)
-                    for new_refs in results:
-                        for ref in new_refs:
-                            # Only add URLs that belong to current framework
-                            if ref.startswith(f"{framework}/") or ref == framework:
-                                if ref not in self.discovered_urls:
-                                    self.discovered_urls.add(ref)
+                # Add new discovered URLs (only from current framework)
+                for new_refs in results:
+                    for ref in new_refs:
+                        if matches_frameworks(ref, [framework]):
+                            self.discovered_urls.add(ref)
+                        else:
+                            self.note_root(root_of(ref))
 
-                    # Save state periodically
-                    if i % 50 == 0:
-                        self.save_state()
+                # Save state periodically
+                if i % 50 == 0:
+                    self.save_state()
 
-                if self.pbar:
-                    self.pbar.close()
+            if self.pbar:
+                self.pbar.close()
+
+        # Don't list a root that has no page at all
+        if framework not in self.url_metadata and page_url(framework) not in self.failed:
+            self.discovered_urls.discard(framework)
 
         # Final save
         self.save_state()
 
     async def crawl_all(self):
-        """Crawl all specified frameworks"""
-        for framework in self.frameworks:
-            if framework not in FRAMEWORK_ROOTS:
+        """Discover all selected frameworks"""
+        async with aiohttp.ClientSession() as session:
+            if self.requested is None and self.refresh_catalog:
+                await self.update_roots(session)
+            queue = self.select_roots()
+            if self.unknown_frameworks and self.refresh_catalog:
+                # A requested name may be one Apple added since the file was updated
+                await self.update_roots(session)
+                queue = self.select_roots()
+            for framework in self.unknown_frameworks:
                 print(f"Warning: Unknown framework '{framework}', skipping")
-                self.unknown_frameworks.append(framework)
-                continue
 
-            await self.crawl_framework(framework)
+            position = 0
+            while position < len(queue):
+                await self.crawl_framework(session, queue[position])
+                self.save_roots_if_changed()
+                position += 1
+                if self.requested is None:
+                    # Links can lead to roots that neither the file nor the catalog had
+                    queued = set(queue)
+                    queue += [name for name in self.new_roots if name not in queued]
+
+        self.save_roots_if_changed()
 
         # Save final index
         self.save_index()
@@ -267,6 +311,7 @@ class DocumentationCrawler:
         # Organize by framework
         index = {
             'frameworks': {},
+            'indexed_roots': sorted(self.indexed_roots),
             'total_pages': len(self.discovered_urls),
             'processed_pages': len(self.processed_urls),
             'metadata': self.url_metadata,
@@ -274,7 +319,7 @@ class DocumentationCrawler:
 
         # Group URLs by framework
         for url in self.discovered_urls:
-            framework = url.split('/')[0]
+            framework = root_of(url)
             if framework not in index['frameworks']:
                 index['frameworks'][framework] = []
             index['frameworks'][framework].append(url)
@@ -294,7 +339,10 @@ class DocumentationCrawler:
 
 async def main():
     parser = argparse.ArgumentParser(description='Discover Apple documentation pages')
-    parser.add_argument('--frameworks', nargs='+', help='Frameworks to crawl (default: all)')
+    parser.add_argument('--frameworks', nargs='+', help='Framework roots to discover (default: all of them)')
+    parser.add_argument('--roots-file', help='Root list (default: scripts/framework_roots.json)')
+    parser.add_argument('--no-update-roots', action='store_true',
+                        help="Don't add new technologies from Apple's catalog to the root list")
     parser.add_argument('--output', default='.', help='Output directory (default: project directory)')
     parser.add_argument('--resume', action='store_true', help='Resume from previous state')
     parser.add_argument('--rate', type=float, default=5.0, help='Maximum requests per second (default: 5)')
@@ -307,7 +355,9 @@ async def main():
     crawler = DocumentationCrawler(
         output_dir=output_dir,
         frameworks=args.frameworks,
-        rate=args.rate
+        rate=args.rate,
+        roots_file=args.roots_file,
+        refresh_catalog=not args.no_update_roots,
     )
 
     if args.resume:
@@ -315,9 +365,14 @@ async def main():
 
     await crawler.crawl_all()
 
+    roots_file = args.roots_file or update_roots.ROOTS_FILE
+    if crawler.new_roots:
+        note = '' if args.frameworks is None else ' (only the requested frameworks were discovered)'
+        print(f"\nRoots added to {roots_file}: {len(crawler.new_roots)}{note}")
+
     if crawler.unknown_frameworks:
         print(f"\nERROR: Unknown frameworks: {', '.join(crawler.unknown_frameworks)}")
-        print(f"Available frameworks: {', '.join(FRAMEWORK_ROOTS)}")
+        print(f"See {roots_file} for the available names")
         return 1
 
     if crawler.failed:

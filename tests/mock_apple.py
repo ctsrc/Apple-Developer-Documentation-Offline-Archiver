@@ -4,6 +4,9 @@ It serves a made-up framework called "demo" the way Apple's server does:
 URLs are case-insensitive, links between pages use mixed-case identifiers,
 and every response has an ETag. Tests can queue failures, change ETags, and
 inspect the requests that arrived.
+
+Tests can also add pages under design/ and tutorials/, a technology catalog
+(the 'technologies' page), and navigator indexes.
 """
 
 import asyncio
@@ -32,6 +35,22 @@ def _page(title, topic_ids=(), references=None, sections=None):
 def _reference(path, title):
     # Apple's reference URLs are lowercase, but its topic identifiers are not
     return {'type': 'topic', 'url': '/documentation/' + path.lower(), 'title': title}
+
+
+def navigator(*nodes):
+    """A navigator index in the shape Apple serves. Each node is (path, children)."""
+    def build(node):
+        path, children = node if isinstance(node, tuple) else (node, ())
+        return {'path': path, 'title': path.split('/')[-1], 'type': 'article',
+                'children': [build(child) for child in children]}
+    return {'interfaceLanguages': {'swift': [build(node) for node in nodes]}}
+
+
+def catalog(*urls):
+    """The technology catalog, listing the given site paths"""
+    references = {url: {'type': 'topic', 'url': url, 'title': url.split('/')[-1].title()}
+                  for url in urls}
+    return {'metadata': {'title': 'Technologies'}, 'references': references}
 
 
 def build_demo_pages():
@@ -65,6 +84,8 @@ class MockApple:
     def __init__(self, pages=None):
         self.pages = dict(pages if pages is not None else build_demo_pages())
         self.requests = []
+        self.indexes = {}  # Navigator indexes by slug; none unless a test adds one
+        self.index_requests = []
         self.no_etag = set()
         self.port = None
         self._queued = collections.defaultdict(list)
@@ -100,11 +121,24 @@ class MockApple:
 
     # --- Server
 
+    async def _handle_index(self, request):
+        slug = request.match_info['slug']
+        self.index_requests.append(slug)
+        if self._queued[f'index/{slug}']:
+            status, headers = self._queued[f'index/{slug}'].pop(0)
+            return web.Response(status=status, headers=headers)
+        if slug not in self.indexes:
+            return web.Response(status=404)
+        return web.json_response(self.indexes[slug])
+
     async def _handle(self, request):
+        section = request.match_info['section']
         tail = request.match_info['tail']
         if not tail.endswith('.json'):
             return web.Response(status=404)
         path = tail[:-len('.json')]
+        if section != 'documentation':
+            path = f'{section}/{path}'
         key = path.lower()
         self.requests.append(Request(time.monotonic(), request.method, path))
 
@@ -126,7 +160,9 @@ class MockApple:
             self._loop = asyncio.new_event_loop()
             asyncio.set_event_loop(self._loop)
             app = web.Application()
-            app.router.add_get('/tutorials/data/documentation/{tail:.*}', self._handle)
+            app.router.add_get('/tutorials/data/index/{slug}', self._handle_index)
+            app.router.add_get('/tutorials/data/{section:documentation|design|tutorials}/{tail:.*}',
+                               self._handle)
             self._runner = web.AppRunner(app, access_log=None)
             self._loop.run_until_complete(self._runner.setup())
             self._loop.run_until_complete(web.TCPSite(self._runner, '127.0.0.1', 0).start())

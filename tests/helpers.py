@@ -19,6 +19,7 @@ sys.path.insert(0, str(SCRIPTS))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import common  # noqa: E402
+import update_roots  # noqa: E402
 from mock_apple import MockApple  # noqa: E402
 
 _loaded = {}
@@ -68,6 +69,22 @@ class MockServerTestCase(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.dir = Path(tmp.name)
+
+        # A root list of our own, so tests never write to scripts/framework_roots.json
+        self.roots_file = self.dir / 'framework_roots.json'
+        self.write_roots('demo')
+        patcher = mock.patch.object(update_roots, 'ROOTS_FILE', self.roots_file)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def write_roots(self, *names, excluded=()):
+        self.roots_file.write_text(json.dumps({
+            'roots': {name: {'title': '', 'source': 'seed'} for name in names},
+            'excluded': {name: 'excluded by a test' for name in excluded},
+        }))
+
+    def read_roots(self):
+        return json.loads(self.roots_file.read_text())['roots']
 
     def download(self, pages, frameworks=None, rate=1000.0):
         """Write an index listing `pages` and run the downloader on it"""

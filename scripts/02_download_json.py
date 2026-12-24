@@ -1,7 +1,11 @@
 #!/usr/bin/env python3
 """
 Apple Documentation JSON Downloader
-Downloads all discovered documentation pages as JSON files and creates manifest
+Downloads all discovered documentation pages as JSON files and creates manifest.
+
+Apple's navigator index may leave pages out, so for frameworks listed from it,
+pages that downloaded pages link to are downloaded as well. Those are recorded
+in .docsync/linked.json, so that resuming doesn't lose them.
 """
 
 import asyncio
@@ -12,17 +16,23 @@ from pathlib import Path
 from typing import Dict, Set
 from tqdm import tqdm
 import argparse
+import time
 from datetime import datetime
 
-from common import RateLimiter, fetch, page_url, canonical_path, load_manifest_file
+from common import (RateLimiter, fetch, page_url, canonical_path, load_manifest_file,
+                    extract_references, root_of, matches_frameworks, write_json)
+from update_roots import load_roots, save_roots, add_root
+
+SAVE_INTERVAL = 30.0  # Seconds between progress saves; the files are large for a full download
 
 
 class DocumentationDownloader:
     """Downloads all documentation JSON files"""
 
-    def __init__(self, base_dir: Path, index_file: Path, rate: float = 5.0):
+    def __init__(self, base_dir: Path, index_file: Path, rate: float = 5.0, roots_file: Path = None):
         self.base_dir = Path(base_dir)
         self.index_file = Path(index_file)
+        self.roots_file = roots_file
 
         # Directories
         self.raw_json_dir = self.base_dir / 'raw-json'
@@ -42,7 +52,17 @@ class DocumentationDownloader:
             'downloaded': 0,
             'failed': 0,
             'skipped': 0,
+            'linked': 0,  # Pages found through links, not listed in the index
         }
+
+        # Following links (set up by download_all)
+        self.queue: list = []
+        self.known: Set[str] = set()
+        self.linked: Set[str] = set()  # Pages found through links, in this run or earlier ones
+        self.linked_file = self.docsync_dir / 'linked.json'
+        self.follow_roots: Set[str] = set()
+        self.roots: Dict = {}
+        self.new_roots: list = []
 
         # Rate limiting
         self.rate_limiter = RateLimiter(requests_per_second=rate)
@@ -61,9 +81,37 @@ class DocumentationDownloader:
 
     def save_manifest(self):
         """Save manifest to disk"""
-        manifest_file = self.docsync_dir / 'manifest.json'
-        with open(manifest_file, 'w') as f:
-            json.dump(self.manifest, f, indent=2)
+        write_json(self.docsync_dir / 'manifest.json', self.manifest)
+
+    def load_linked(self):
+        if self.linked_file.exists():
+            with open(self.linked_file, 'r') as f:
+                self.linked = set(json.load(f))
+
+    def save_progress(self):
+        """Save linked pages first: a page recorded in the manifest is not read
+        again, so the pages it links to must already be on record"""
+        if self.linked:
+            write_json(self.linked_file, sorted(self.linked))
+        self.save_manifest()
+        if self.new_roots:
+            save_roots(self.roots, self.roots_file)
+
+    def follow_links(self, doc_path: str, data: dict):
+        """Queue pages this one links to that the navigator index didn't list"""
+        if root_of(doc_path) not in self.follow_roots:
+            return
+        for path in sorted(extract_references(data)):
+            root = root_of(path)
+            if path in self.known:
+                continue
+            if root in self.follow_roots:
+                self.known.add(path)
+                self.linked.add(path)
+                self.queue.append(path)
+                self.stats['linked'] += 1
+            elif add_root(self.roots, root):
+                self.new_roots.append(root)
 
     def calculate_sha256(self, content: str) -> str:
         """Calculate SHA256 hash of content"""
@@ -114,6 +162,7 @@ class DocumentationDownloader:
 
         self.downloaded.add(doc_path)
         self.stats['downloaded'] += 1
+        self.follow_links(doc_path, data)
         return True
 
     async def download_all(self, frameworks: list = None):
@@ -127,14 +176,16 @@ class DocumentationDownloader:
         # Get list of pages to download
         pages_to_download = []
 
-        if frameworks:
-            for framework in frameworks:
-                if framework in index['frameworks']:
-                    pages_to_download.extend(index['frameworks'][framework])
-        else:
-            # Download all frameworks
-            for framework_pages in index['frameworks'].values():
-                pages_to_download.extend(framework_pages)
+        # 'design' and 'tutorials' select every framework under them
+        wanted = [canonical_path(f) for f in frameworks] if frameworks else None
+        selected = [name for name in index['frameworks']
+                    if wanted is None or matches_frameworks(name, wanted)]
+        for name in selected:
+            pages_to_download.extend(index['frameworks'][name])
+
+        # Pages that an earlier run found through links
+        self.load_linked()
+        pages_to_download.extend(sorted(p for p in self.linked if root_of(p) in selected))
 
         # A page can be listed under several capitalizations. Apple's URLs are
         # case-insensitive, so keep one copy of each.
@@ -145,9 +196,13 @@ class DocumentationDownloader:
         pages_to_download = [p for p in pages_to_download if p not in self.manifest]
         self.stats['skipped'] = len(already_downloaded)
 
-        self.stats['total'] = len(pages_to_download)
+        self.queue = pages_to_download
+        self.known = set(pages_to_download) | set(self.manifest)
+        self.follow_roots = set(selected) & set(index.get('indexed_roots', []))
+        if self.follow_roots:
+            self.roots = load_roots(self.roots_file)
 
-        print(f"\nDownloading {self.stats['total']} pages...")
+        print(f"\nDownloading {len(pages_to_download)} pages...")
         if self.stats['skipped'] > 0:
             print(f"Skipping {self.stats['skipped']} already downloaded pages")
 
@@ -156,21 +211,28 @@ class DocumentationDownloader:
 
         async with aiohttp.ClientSession() as session:
             with tqdm(total=len(pages_to_download), desc="Downloading") as pbar:
-                for i in range(0, len(pages_to_download), batch_size):
-                    batch = pages_to_download[i:i+batch_size]
+                position = 0
+                last_save = time.monotonic()
+                # The queue grows while links are being followed
+                while position < len(pages_to_download):
+                    batch = pages_to_download[position:position+batch_size]
+                    position += len(batch)
 
                     # Download batch concurrently
                     tasks = [self.download_page(session, doc_path) for doc_path in batch]
                     await asyncio.gather(*tasks)
 
+                    pbar.total = len(pages_to_download)
                     pbar.update(len(batch))
 
-                    # Save manifest periodically
-                    if i % 100 == 0:
-                        self.save_manifest()
+                    # Save progress periodically
+                    if time.monotonic() - last_save >= SAVE_INTERVAL:
+                        self.save_progress()
+                        last_save = time.monotonic()
 
         # Final save
-        self.save_manifest()
+        self.save_progress()
+        self.stats['total'] = len(pages_to_download)
 
         # Print stats
         print("\n" + "="*60)
@@ -180,7 +242,14 @@ class DocumentationDownloader:
         print(f"  Failed: {self.stats['failed']}")
         print(f"  Skipped (already downloaded): {self.stats['skipped']}")
         print(f"  Total in manifest: {len(self.manifest)}")
+        if self.stats['linked']:
+            print(f"  Found through links (not in the navigator index): {self.stats['linked']}")
         print("="*60)
+
+        if self.new_roots:
+            print("\nAdded to the root list from links, but not covered by this discovery run:")
+            print(f"  {', '.join(sorted(self.new_roots))}")
+            print("Run 01_discover_docs.py and this script again to include them.")
 
         print(f"\nManifest saved to: {self.docsync_dir / 'manifest.json'}")
 
@@ -213,6 +282,7 @@ async def main():
     parser.add_argument('--frameworks', nargs='+', help='Frameworks to download (default: all)')
     parser.add_argument('--base-dir', default='.', help='Base directory (default: project directory)')
     parser.add_argument('--index', default='./index.json', help='Index file from discovery step')
+    parser.add_argument('--roots-file', help='Root list (default: scripts/framework_roots.json)')
     parser.add_argument('--rate', type=float, default=5.0, help='Maximum requests per second (default: 5)')
 
     args = parser.parse_args()
@@ -225,7 +295,8 @@ async def main():
         print("Please run 01_discover_docs.py first to create the index")
         return
 
-    downloader = DocumentationDownloader(base_dir=base_dir, index_file=index_file, rate=args.rate)
+    downloader = DocumentationDownloader(base_dir=base_dir, index_file=index_file, rate=args.rate,
+                                         roots_file=args.roots_file)
     await downloader.download_all(frameworks=args.frameworks)
 
     # Create initial version snapshot

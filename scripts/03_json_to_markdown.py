@@ -5,12 +5,15 @@ Converts Apple's JSON documentation format to AI-readable Markdown
 """
 
 import json
+import posixpath
 import yaml
 from pathlib import Path
 from typing import Dict, List, Any
 from tqdm import tqdm
 import argparse
 import re
+
+from common import doc_path_from_link
 
 
 class AppleDocConverter:
@@ -24,6 +27,10 @@ class AppleDocConverter:
 
         # Create markdown directory
         self.markdown_dir.mkdir(parents=True, exist_ok=True)
+
+        # The page being converted, used to build links
+        self.current_path = ''
+        self.references: Dict = {}
 
         # Stats
         self.stats = {
@@ -77,8 +84,8 @@ class AppleDocConverter:
 
     def convert_heading(self, heading: Dict, level: int = 2) -> str:
         """Convert a heading to Markdown"""
-        inline_content = heading.get('inlineContent', [])
-        text = self.convert_inline_content(inline_content)
+        # Apple's JSON puts a heading's words in 'text'
+        text = heading.get('text') or self.convert_inline_content(heading.get('inlineContent', []))
         return f"{'#' * level} {text}\n\n"
 
     def convert_code_listing(self, code: Dict) -> str:
@@ -151,6 +158,94 @@ class AppleDocConverter:
         lines = [header, ['---'] * width] + body
         return ''.join(f"| {' | '.join(line)} |\n" for line in lines) + '\n'
 
+    def link_to(self, identifier: str) -> str:
+        """A Markdown link to the page an identifier refers to"""
+        reference = self.references.get(identifier, {})
+        url = reference.get('url', '')
+        title = reference.get('title') or identifier.rstrip('/').split('/')[-1]
+        path = doc_path_from_link(url or identifier)
+        if path:
+            target = posixpath.relpath(f'{path}.md', posixpath.dirname(self.current_path) or '.')
+        elif url.startswith('/'):
+            target = f'https://developer.apple.com{url}'
+        else:
+            target = url or identifier
+        return f"[{title}](<{target}>)"
+
+    def convert_links(self, identifiers: List[str]) -> str:
+        """Convert a list of page identifiers to a list of links"""
+        return ''.join(f"- {self.link_to(i)}\n" for i in identifiers) + '\n'
+
+    def convert_step(self, step: Dict) -> str:
+        """Convert a tutorial step, with its code file if it has one"""
+        result = self.convert_content_sections(step.get('content') or [])
+        code = self.references.get(step.get('code') or '', {})
+        if code.get('content'):
+            result += f"`{code.get('fileName', '')}`\n\n"
+            result += self.convert_code_listing({'syntax': code.get('syntax', ''), 'code': code['content']})
+        return result + self.convert_content_sections(step.get('caption') or [])
+
+    def convert_tutorial_section(self, section: Dict) -> str:
+        """Convert one entry of 'sections', where tutorial pages keep their text"""
+        def blocks(source, key='content'):
+            return self.convert_content_sections(source.get(key) or [])
+
+        kind = section.get('kind')
+        result = ''
+        if kind == 'hero':
+            result += blocks(section)
+            if section.get('estimatedTimeInMinutes'):
+                result += f"**Estimated time:** {section['estimatedTimeInMinutes']} minutes\n\n"
+        elif kind == 'tasks':
+            for task in section.get('tasks', []):
+                result += f"## {task.get('title', '')}\n\n"
+                for part in task.get('contentSection', []):
+                    result += blocks(part)
+                number = 0
+                for item in task.get('stepsSection', []):
+                    # Ordinary text can sit between the numbered steps
+                    if item.get('type') == 'step':
+                        number += 1
+                        result += f"### Step {number}\n\n" + self.convert_step(item)
+                    else:
+                        result += self.convert_content_sections([item])
+        elif kind == 'assessments':
+            result += "## Check Your Understanding\n\n"
+            for number, assessment in enumerate(section.get('assessments', []), 1):
+                result += f"### Question {number}\n\n"
+                result += blocks(assessment, 'title') + blocks(assessment)
+                for choice in assessment.get('choices', []):
+                    verdict = 'Correct' if choice.get('isCorrect') else 'Incorrect'
+                    result += f"**{verdict} choice:**\n\n"
+                    result += blocks(choice) + blocks(choice, 'justification')
+        elif kind in ('volume', 'resources'):
+            if section.get('name'):
+                result += f"## {section['name']}\n\n"
+            result += blocks(section)
+            for chapter in section.get('chapters', []):
+                result += f"### {chapter.get('name', '')}\n\n" + blocks(chapter)
+                result += self.convert_links(chapter.get('tutorials', []))
+            for tile in section.get('tiles', []):
+                result += f"### {tile.get('title', '')}\n\n" + blocks(tile)
+        return result
+
+    def convert_field(self, field: Dict) -> str:
+        """One parameter, property, response or value of a REST API page"""
+        name = field.get('name') or ' '.join(str(field[k]) for k in ('status', 'reason') if field.get(k))
+        tokens = field.get('type') if isinstance(field.get('type'), list) else []
+        type_name = ''.join(t.get('text', '') for t in tokens)
+        notes = [f"`{type_name}`"] if type_name else []
+        if field.get('mimeType'):
+            notes.append(field['mimeType'])
+        if field.get('required'):
+            notes.append('required')
+        text = self.convert_content_sections(field.get('content') or [], inline=True)
+
+        line = f"- **{name or 'Value'}**"
+        if notes:
+            line += f" ({', '.join(notes)})"
+        return line + (f": {text}" if text else '') + '\n'
+
     def convert_content_sections(self, sections: List[Dict], inline: bool = False) -> str:
         """Convert content sections to Markdown"""
         result = []
@@ -173,10 +268,27 @@ class AppleDocConverter:
                 result.append(self.convert_aside(section))
             elif section_type == 'table':
                 result.append(self.convert_table(section))
+            elif section_type == 'links':
+                result.append(self.convert_links(section.get('items', [])))
+            elif section_type == 'row':
+                for column in section.get('columns', []):
+                    result.append(self.convert_content_sections(column.get('content', [])))
+            elif section_type == 'tabNavigator':
+                for tab in section.get('tabs', []):
+                    result.append(f"**{tab.get('title', '')}**\n\n")
+                    result.append(self.convert_content_sections(tab.get('content', [])))
+            elif section_type == 'termList':
+                for item in section.get('items', []):
+                    term = self.convert_inline_content(item.get('term', {}).get('inlineContent', []))
+                    definition = item.get('definition', {}).get('content', [])
+                    result.append(f"- **{term}**: {self.convert_content_sections(definition, inline=True)}\n")
+                result.append('\n')
             else:
                 # Unknown type - try to extract text
                 if 'inlineContent' in section:
                     result.append(self.convert_inline_content(section['inlineContent']) + '\n\n')
+                elif isinstance(section.get('content'), list):
+                    result.append(self.convert_content_sections(section['content']))
 
         text = ''.join(result)
         if inline:
@@ -227,6 +339,7 @@ class AppleDocConverter:
         """Convert a JSON documentation file to Markdown"""
         with open(json_path, 'r') as f:
             data = json.load(f)
+        self.references = data.get('references', {})
 
         # Generate frontmatter
         metadata = data.get('metadata', {})
@@ -280,6 +393,35 @@ class AppleDocConverter:
                 content = section.get('content', [])
                 markdown += self.convert_content_sections(content)
 
+            # REST API and property list pages
+            elif kind == 'restEndpoint':
+                url = ''.join(t.get('text', '') for t in section.get('tokens', []))
+                markdown += f"## {section.get('title', 'URL')}\n\n```\n{url}\n```\n\n"
+
+            elif kind in ('restParameters', 'restHeaders', 'restCookies', 'restBody',
+                          'restResponses', 'properties', 'possibleValues'):
+                markdown += f"## {section.get('title') or kind}\n\n"
+                fields = section.get('items') or section.get('values') or [section]
+                markdown += ''.join(self.convert_field(field) for field in fields) + '\n'
+
+            elif kind == 'details':
+                details = section.get('details', {})
+                markdown += f"## {section.get('title', 'Details')}\n\n"
+                if details.get('name'):
+                    markdown += f"- **Key:** `{details['name']}`\n"
+                types = ', '.join(v.get('baseType', '') + (' array' if v.get('arrayMode') else '')
+                                  for v in details.get('value', []))
+                if types:
+                    markdown += f"- **Type:** {types}\n"
+                markdown += '\n'
+
+            elif kind == 'mentions':
+                markdown += "## Mentioned In\n\n" + self.convert_links(section.get('mentions', []))
+
+        # Tutorial pages
+        for section in data.get('sections', []):
+            markdown += self.convert_tutorial_section(section)
+
         # Add topics
         topic_sections = data.get('topicSections', [])
         if topic_sections:
@@ -326,13 +468,14 @@ class AppleDocConverter:
                         continue
 
                     # Convert to Markdown
+                    self.current_path = doc_path
                     markdown = self.convert_json_to_markdown(json_path)
 
                     # Save Markdown file
                     md_path = self.markdown_dir / f'{doc_path}.md'
                     md_path.parent.mkdir(parents=True, exist_ok=True)
 
-                    with open(md_path, 'w') as f:
+                    with open(md_path, 'w', encoding='utf-8') as f:
                         f.write(markdown)
 
                     self.stats['converted'] += 1

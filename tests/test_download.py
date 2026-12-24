@@ -1,7 +1,7 @@
 import json
 import unittest
 
-from helpers import MockServerTestCase, load_script
+from helpers import MockServerTestCase, load_script, run
 
 ALL_PAGES = ['demo'] + [f'demo/{k}' for k in ('widget', 'gadget', 'gizmo', 'guide')] + [
     f'demo/{k}/m{i}' for k in ('widget', 'gadget', 'gizmo', 'guide') for i in range(1, 6)]
@@ -77,6 +77,53 @@ class DownloadTests(MockServerTestCase):
     def test_download_stays_within_the_rate_limit(self):
         self.download(ALL_PAGES, rate=10.0)  # About 2.5 seconds for 25 pages
         self.assertLessEqual(self.server.peak_requests_per_second(), 12)
+
+
+class LinkFollowingTests(MockServerTestCase):
+    def download_indexed(self, frameworks, indexed, pages=None):
+        index_file = self.dir / 'index.json'
+        index_file.write_text(json.dumps({'frameworks': frameworks, 'indexed_roots': indexed}))
+        downloader = load_script('02_download_json.py').DocumentationDownloader(
+            self.dir, index_file, rate=1000.0)
+        run(downloader.download_all(frameworks=pages))
+        return downloader
+
+    def test_pages_the_index_left_out_are_downloaded(self):
+        downloader = self.download_indexed({'demo': ['demo']}, indexed=['demo'])
+
+        self.assertEqual(downloader.stats['downloaded'], len(ALL_PAGES))
+        self.assertEqual(downloader.stats['failed'], 1)  # demo/missing is linked but absent
+        self.assertEqual(sorted(self.read_manifest()), sorted(ALL_PAGES))
+        linked = json.loads((self.dir / '.docsync' / 'linked.json').read_text())
+        self.assertEqual(sorted(linked), sorted(ALL_PAGES[1:] + ['demo/missing']))
+
+    def test_a_later_run_retries_linked_pages_even_after_rediscovery(self):
+        self.server.queue('demo/widget', 503, times=100)
+        self.download_indexed({'demo': ['demo']}, indexed=['demo'])
+        self.assertNotIn('demo/widget', self.read_manifest())
+
+        # Rediscovery rewrites index.json without the linked pages
+        self.server._queued.clear()
+        self.download_indexed({'demo': ['demo']}, indexed=['demo'])
+        self.assertEqual(sorted(self.read_manifest()), sorted(ALL_PAGES))
+
+    def test_other_frameworks_are_recorded_but_not_downloaded(self):
+        downloader = self.download_indexed({'demo': ['demo']}, indexed=['demo'])
+        self.assertEqual(downloader.new_roots, ['swift'])
+        self.assertIn('swift', self.read_roots())
+        self.assertEqual(self.server.gets('swift/array'), [])
+
+    def test_crawled_frameworks_download_only_what_is_listed(self):
+        downloader = self.download_indexed({'demo': ['demo']}, indexed=[])
+        self.assertEqual(downloader.stats['downloaded'], 1)
+
+    def test_design_pages_are_fetched_from_the_design_section(self):
+        self.server.pages['design/guide/color'] = {'metadata': {'title': 'Color'}}
+        downloader = self.download_indexed(
+            {'design/guide': ['design/guide/color'], 'demo': ['demo']}, indexed=[], pages=['design'])
+        self.assertEqual(downloader.stats['downloaded'], 1)
+        self.assertEqual(self.server.gets('demo'), [])
+        self.assertTrue((self.dir / 'raw-json' / 'design' / 'guide' / 'color.json').exists())
 
 
 if __name__ == '__main__':

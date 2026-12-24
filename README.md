@@ -77,27 +77,32 @@ See [Generate PDF Documentation](#generate-pdf-documentation).
 
 #### Step 1: Discover Documentation
 
-Crawls Apple's API to discover all available documentation pages.
+Lists the pages of every root in `scripts/framework_roots.json` (see [Framework Roots](#framework-roots)).
 
-**Important:** The discovery process respects framework boundaries.
-- If you run it without arguments, it will crawl all default frameworks.
-- If you specify frameworks (e.g., `--frameworks swift`), it will **only** crawl those specific frameworks.
-- Cross-framework references are intentionally ignored to allow selective downloads.
+- Without `--frameworks`, it first adds any new technologies from Apple's catalog to the root list, then discovers **everything**. Roots that turn up in links along the way are added and discovered too.
+- With `--frameworks`, it discovers **only** those. Other roots it sees in links are added to the list but not discovered. `design` and `tutorials` select every root under them.
+- For each root it reads Apple's navigator index, which lists the pages in one request. Roots without an index are crawled page by page.
 
 ```bash
-# Discover all default frameworks (swift, swiftui, uikit, foundation, etc.)
+# Discover all documentation
 python scripts/01_discover_docs.py
 
 # Discover specific frameworks only
 python scripts/01_discover_docs.py --frameworks swift swiftui
 
+# The Human Interface Guidelines and the tutorials
+python scripts/01_discover_docs.py --frameworks design tutorials
+
+# Use the root list as it is, without asking Apple's catalog
+python scripts/01_discover_docs.py --no-update-roots
+
 # Resume interrupted discovery
 python scripts/01_discover_docs.py --resume
 ```
 
-**Output:** `index.json` with complete documentation hierarchy
+**Output:** `index.json` with the pages of each root, and possibly new entries in `scripts/framework_roots.json`
 
-Pages are listed once, whatever capitalization Apple uses for them. If any page can't be fetched after retries, the script lists them and exits with an error. Run it again to retry.
+Pages are listed once, whatever capitalization Apple uses for them. If any page, index or the catalog can't be fetched after retries, the script reports it and exits with an error. Run it again to retry.
 
 #### Step 2: Download JSON
 
@@ -111,11 +116,14 @@ python scripts/02_download_json.py
 python scripts/02_download_json.py --frameworks swift swiftui
 ```
 
+The navigator index may leave pages out. For roots listed from it, pages that downloaded pages link to are downloaded as well, so the total can grow while the script runs.
+
 **Duration:** about 1 minute per 300 pages at the default 5 requests/second. SwiftData (about 550 pages) takes a couple of minutes.
 
 **Output:**
 - `raw-json/` - Original Apple JSON
 - `.docsync/manifest.json` - Metadata for update tracking
+- `.docsync/linked.json` - Pages found through links, so that a resumed download doesn't lose them
 
 #### Step 3: Convert to Markdown
 
@@ -197,7 +205,9 @@ Apple-Developer-Documentation-Offline-Archive/
 │   ├── update_check.py        # Check for updates
 │   ├── update_pull.py         # Download updates
 │   ├── update_status.py       # Show status
-│   ├── common.py              # Shared rate limiter and request helpers
+│   ├── update_roots.py        # Add new technologies to the root list
+│   ├── framework_roots.json   # The documentation roots to archive
+│   ├── common.py              # Shared request and path helpers
 │   └── requirements.txt       # Python dependencies
 │
 ├── tests/                     # Unit and integration tests
@@ -207,6 +217,7 @@ Apple-Developer-Documentation-Offline-Archive/
 ├── html/                      # Optional HTML site
 ├── .docsync/                  # Update tracking metadata
 │   ├── manifest.json          # All pages with ETags/hashes
+│   ├── linked.json            # Pages found through links
 │   ├── versions/              # Version snapshots
 │   ├── changelog/             # Update changelogs
 │   └── cache/                 # Update check cache
@@ -214,24 +225,22 @@ Apple-Developer-Documentation-Offline-Archive/
 └── venv/                      # Python virtual environment
 ```
 
-## Supported Frameworks
+## Framework Roots
 
-The following frameworks are supported by default:
+`scripts/framework_roots.json` lists the top-level collections to archive: frameworks and technologies (`swiftui`, `appstoreserverapi`), the Human Interface Guidelines (`design/human-interface-guidelines`) and tutorial series (`tutorials/swiftui`). The names are what `--frameworks` takes.
 
-| Framework | Description |
-|-----------|-------------|
-| **swift** | Swift Language Documentation |
-| **swiftui** | SwiftUI Framework |
-| **uikit** | UIKit Framework |
-| **foundation** | Foundation Framework |
-| **coredata** | Core Data Framework |
-| **combine** | Combine Framework |
-| **swiftdata** | SwiftData Framework |
-| **coreml** | Core ML Framework |
-| **mapkit** | MapKit Framework |
-| **avfoundation** | AVFoundation Framework |
+The file ships with a short starting list. It grows by itself:
 
-You can add more frameworks by editing `FRAMEWORK_ROOTS` in `scripts/01_discover_docs.py`.
+- `python scripts/update_roots.py` adds everything in [Apple's technology catalog](https://developer.apple.com/documentation/technologies) that isn't listed yet. Discovering without `--frameworks` does the same.
+- Discovery and download add roots that pages link to, including ones the catalog doesn't list. This is the only way new tutorial series are found, as the catalog has no list of them.
+
+Entries are never removed automatically. To keep a root out, move its name to `"excluded"` with a reason. `dataformats` is excluded because Apple's `robots.txt` disallows it.
+
+### What Is Covered
+
+All the documentation Apple serves as JSON: `/documentation/` (including sample code, REST APIs, release notes and Technology Overviews), `/design/human-interface-guidelines` and `/tutorials/`.
+
+**Not covered**, because these are ordinary web pages in other formats: the retired [Documentation Archive](https://developer.apple.com/library/archive/), the help guides under `/help/`, the App Review Guidelines, videos and forums. A tutorial series that no documentation page links to also has to be added to the list by hand.
 
 ## AI/LLM Integration
 
@@ -245,7 +254,7 @@ The Markdown output is optimized for AI processing:
 ### Known Limitations
 
 - Links between pages don't resolve. Links in body text are written as raw `doc://` identifiers, and links under Topics point to paths that don't exist.
-- Images (including their descriptions) and definition lists are left out. Use `raw-json/` if you need them.
+- Images and videos (including their descriptions) are left out. Use `raw-json/` if you need them.
 
 ### Example: Using with AI
 
@@ -273,7 +282,7 @@ for md_file in docs_dir.rglob("*.md"):
 
 ## Storage Requirements
 
-A full download of all default frameworks is estimated at 3-5 GB for JSON and Markdown together. This hasn't been verified.
+Selected frameworks typically need a few gigabytes at most. The size of a full download hasn't been measured; with hundreds of thousands of pages, plan for tens of gigabytes to be safe.
 
 ## Rate Limiting & Performance
 
@@ -378,9 +387,7 @@ python scripts/update_status.py --help
 
 ## Complete Documentation Archive
 
-### Download All Frameworks (Overnight)
-
-To download the complete Apple Developer Documentation for all frameworks:
+### Download Everything
 
 ```bash
 # Full download sequence
@@ -389,7 +396,7 @@ python scripts/02_download_json.py
 python scripts/03_json_to_markdown.py
 ```
 
-The number of pages and the time needed depend on what Apple publishes. Expect a long run.
+Apple publishes hundreds of thousands of pages (one third-party indexer counted about 380,000 in late 2026), so expect the download to take a day or more at 5 requests/second. It can be interrupted and run again. If the download reports roots that discovery didn't cover, run discovery and download once more.
 
 **Run in background:**
 
@@ -401,8 +408,8 @@ nohup bash -c '
   python scripts/03_json_to_markdown.py
 ' > download.log 2>&1 &
 
-# Keep Mac awake during download
-caffeinate -i -t 86400 &
+# Keep Mac awake until the download finishes
+caffeinate -i -w $! &
 
 # Monitor progress
 tail -f download.log
@@ -483,9 +490,9 @@ open html/index.html
 
 ### Documentation Discovery
 
-1. Starts with framework root URLs (e.g., `swift.json`)
-2. Recursively extracts references from `topicSections` and `references`
-3. Builds complete documentation hierarchy
+1. Takes the roots from `framework_roots.json`, after adding any new ones from the technology catalog
+2. Reads each root's navigator index (`tutorials/data/index/<root>`)
+3. Where there is no index, follows the links in `topicSections`, `relationshipsSections` and `references` from the root page
 4. Saves to `index.json`
 
 ### JSON Download
@@ -510,7 +517,10 @@ primaryContentSections  →  Main content
 ├─ unorderedList       →  - Bullet lists
 ├─ orderedList         →  1. Numbered lists
 ├─ table               →  Markdown tables
-└─ aside               →  > Blockquotes
+├─ aside               →  > Blockquotes
+├─ links, row, tabs    →  Link lists and their text
+└─ REST API sections   →  Endpoints, parameters, responses
+sections (tutorials)    →  Steps, code and questions
 topicSections          →  ## Topics section
 references             →  Internal links
 ```
@@ -565,7 +575,7 @@ This tool downloads publicly available Apple Developer Documentation for offline
 
 ## Running the Tests
 
-The tests use Python's built-in `unittest` and a mock copy of Apple's server, so they need no network access and no extra packages:
+The tests use Python's built-in `unittest` and a mock copy of Apple's server, so they need no network access and no packages beyond `scripts/requirements.txt`:
 
 ```bash
 python -m unittest discover -s tests
@@ -577,7 +587,7 @@ They take about 15 seconds. `pytest tests` also works if you have pytest install
 
 Contributions welcome! Areas for improvement:
 
-- Additional framework support
+- Support for the Documentation Archive and help guides
 - PDF generation templates
 - Search functionality
 - Performance optimizations

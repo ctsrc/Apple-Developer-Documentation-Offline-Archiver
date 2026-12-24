@@ -1,0 +1,96 @@
+{
+  "roots": {
+    "avfoundation": {
+      "title": "AVFoundation",
+      "source": "seed"
+    },
+    "combine": {
+      "title": "Combine",
+      "source": "seed"
+    },
+    "coredata": {
+      "title": "Core Data",
+      "source": "seed"
+    },
+    "coreml": {
+      "title": "Core ML",
+      "source": "seed"
+    },
+    "design/human-interface-guidelines": {
+      "title": "Human Interface Guidelines",
+      "source": "seed"
+    },
+    "foundation": {
+      "title": "Foundation",
+      "source": "seed"
+    },
+    "ios-ipados-release-notes": {
+      "title": "iOS & iPadOS Release Notes",
+      "source": "seed"
+    },
+    "macos-release-notes": {
+      "title": "macOS Release Notes",
+      "source": "seed"
+    },
+    "mapkit": {
+      "title": "MapKit",
+      "source": "seed"
+    },
+    "samplecode": {
+      "title": "Sample Code",
+      "source": "seed"
+    },
+    "swift": {
+      "title": "Swift",
+      "source": "seed"
+    },
+    "swiftdata": {
+      "title": "SwiftData",
+      "source": "seed"
+    },
+    "swiftui": {
+      "title": "SwiftUI",
+      "source": "seed"
+    },
+    "technologyoverviews": {
+      "title": "Technology Overviews",
+      "source": "seed"
+    },
+    "tutorials/app-dev-training": {
+      "title": "",
+      "source": "seed"
+    },
+    "tutorials/develop-in-swift": {
+      "title": "Develop in Swift Tutorials",
+      "source": "seed"
+    },
+    "tutorials/mac-catalyst": {
+      "title": "",
+      "source": "seed"
+    },
+    "tutorials/sample-apps": {
+      "title": "",
+      "source": "seed"
+    },
+    "tutorials/swiftui": {
+      "title": "SwiftUI Tutorials",
+      "source": "seed"
+    },
+    "tutorials/swiftui-concepts": {
+      "title": "",
+      "source": "seed"
+    },
+    "uikit": {
+      "title": "UIKit",
+      "source": "seed"
+    },
+    "updates": {
+      "title": "Updates",
+      "source": "seed"
+    }
+  },
+  "excluded": {
+    "dataformats": "developer.apple.com/robots.txt disallows /documentation/dataformats/",
+    "technologies": "The technology catalog itself, not documentation"
+  }
+}

@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from helpers import SCRIPTS
+from helpers import SCRIPTS, load_script
 
 
 def paragraph(text):
@@ -86,6 +86,70 @@ class ConverterTests(unittest.TestCase):
 
     def test_other_frameworks_are_left_alone(self):
         self.assertFalse((self.dir / 'markdown' / 'other').exists())
+
+
+class PageShapeTests(unittest.TestCase):
+    """The shapes used by the HIG, tutorial and REST API pages"""
+
+    def convert(self, data, path='design/guide/color'):
+        with tempfile.TemporaryDirectory() as tmp:
+            converter = load_script('03_json_to_markdown.py').AppleDocConverter(Path(tmp))
+            source = Path(tmp) / 'page.json'
+            source.write_text(json.dumps(data))
+            converter.current_path = path
+            return converter.convert_json_to_markdown(source)
+
+    def content(self, *blocks, references=None):
+        return self.convert({'references': references or {},
+                             'primaryContentSections': [{'kind': 'content', 'content': list(blocks)}]})
+
+    def test_headings_keep_their_words(self):
+        self.assertIn('## Best practices\n', self.content(
+            {'type': 'heading', 'level': 2, 'text': 'Best practices'}))
+
+    def test_text_inside_columns_and_tabs_is_kept(self):
+        markdown = self.content(
+            {'type': 'row', 'columns': [{'content': paragraph('left')}, {'content': paragraph('right')}]},
+            {'type': 'tabNavigator', 'tabs': [{'title': 'Swift', 'content': paragraph('in a tab')}]})
+        for text in ('left', 'right', '**Swift**', 'in a tab'):
+            self.assertIn(text, markdown)
+
+    def test_link_lists_point_at_the_local_files(self):
+        identifier = 'doc://com.apple.HIG/design/Guide/layout'
+        markdown = self.content(
+            {'type': 'links', 'items': [identifier]},
+            references={identifier: {'title': 'Layout', 'url': '/design/guide/layout'}})
+        self.assertIn('- [Layout](<layout.md>)', markdown)
+
+    def test_tutorial_steps_and_their_code_are_kept(self):
+        markdown = self.convert({
+            'metadata': {'title': 'Tutorial'},
+            'references': {'App.swift': {'type': 'file', 'fileName': 'App.swift', 'syntax': 'swift',
+                                         'content': ['import SwiftUI', '']}},
+            'sections': [
+                {'kind': 'tasks', 'tasks': [{'title': 'Make a view', 'stepsSection': [
+                    paragraph('before the steps')[0],
+                    {'type': 'step', 'content': paragraph('Open Xcode'), 'code': 'App.swift'}]}]},
+                {'kind': 'assessments', 'assessments': [{'title': paragraph('Which one?'), 'choices': [
+                    {'content': paragraph('this one'), 'isCorrect': True}]}]},
+            ]}, path='tutorials/swiftui/views')
+        for text in ('## Make a view', 'before the steps', '### Step 1\n\nOpen Xcode',
+                     '```swift\nimport SwiftUI', 'Which one?', '**Correct choice:**'):
+            self.assertIn(text, markdown)
+        self.assertNotIn('### Step 2', markdown)
+
+    def test_rest_api_sections_are_kept(self):
+        markdown = self.convert({'primaryContentSections': [
+            {'kind': 'restEndpoint', 'title': 'URL',
+             'tokens': [{'text': 'GET '}, {'text': 'https://api.example.com/v1/items'}]},
+            {'kind': 'restParameters', 'title': 'Path Parameters', 'items': [
+                {'name': 'id', 'required': True, 'type': [{'text': 'string'}], 'content': paragraph('Item')}]},
+            {'kind': 'restResponses', 'title': 'Response Codes', 'items': [
+                {'status': 404, 'reason': 'Not Found', 'content': paragraph('No such item')}]},
+        ]})
+        for text in ('GET https://api.example.com/v1/items', '- **id** (`string`, required): Item',
+                     '- **404 Not Found**: No such item'):
+            self.assertIn(text, markdown)
 
 
 if __name__ == '__main__':
