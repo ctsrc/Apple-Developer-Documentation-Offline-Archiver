@@ -1,48 +1,1336 @@
 {
   "roots": {
+    "accelerate": {
+      "title": "Accelerate",
+      "source": "catalog"
+    },
+    "accessibility": {
+      "title": "Accessibility",
+      "source": "catalog"
+    },
+    "accessoryaccess": {
+      "title": "Accessory Access",
+      "source": "catalog"
+    },
+    "accessoryliveactivities": {
+      "title": "Accessory Live Activities",
+      "source": "catalog"
+    },
+    "accessorynotifications": {
+      "title": "Accessory Notifications",
+      "source": "catalog"
+    },
+    "accessorysetupkit": {
+      "title": "AccessorySetupKit",
+      "source": "catalog"
+    },
+    "accessorytransportextension": {
+      "title": "Accessory Transport Extension",
+      "source": "catalog"
+    },
+    "accountdatatransfer": {
+      "title": "Account Data Transfer",
+      "source": "catalog"
+    },
+    "accountorganizationaldatasharing": {
+      "title": "Account & Organizational Data Sharing",
+      "source": "catalog"
+    },
+    "accounts": {
+      "title": "Accounts",
+      "source": "catalog"
+    },
+    "activitykit": {
+      "title": "ActivityKit",
+      "source": "catalog"
+    },
+    "adattributionkit": {
+      "title": "AdAttributionKit",
+      "source": "catalog"
+    },
+    "addressbook": {
+      "title": "Address Book",
+      "source": "catalog"
+    },
+    "addressbookui": {
+      "title": "Address Book UI",
+      "source": "catalog"
+    },
+    "adservices": {
+      "title": "AdServices",
+      "source": "catalog"
+    },
+    "adsupport": {
+      "title": "AdSupport",
+      "source": "catalog"
+    },
+    "advancedcommerceapi": {
+      "title": "Advanced Commerce API",
+      "source": "catalog"
+    },
+    "alarmkit": {
+      "title": "AlarmKit",
+      "source": "catalog"
+    },
+    "analytics-reports": {
+      "title": "Analytics Reports",
+      "source": "catalog"
+    },
+    "appclip": {
+      "title": "App Clips",
+      "source": "catalog"
+    },
+    "appdatatransfer": {
+      "title": "App Data Transfer",
+      "source": "catalog"
+    },
+    "appintents": {
+      "title": "App Intents",
+      "source": "catalog"
+    },
+    "appintentstesting": {
+      "title": "App Intents Testing",
+      "source": "catalog"
+    },
+    "appkit": {
+      "title": "AppKit",
+      "source": "catalog"
+    },
+    "apple-ads-platform-api": {
+      "title": "Apple Ads Platform API",
+      "source": "catalog"
+    },
+    "apple-school-and-business-manager-api": {
+      "title": "Apple School Manager and Apple Business APIs",
+      "source": "catalog"
+    },
+    "apple-silicon": {
+      "title": "Apple silicon",
+      "source": "catalog"
+    },
+    "apple_ads": {
+      "title": "Apple Ads",
+      "source": "catalog"
+    },
+    "applearchive": {
+      "title": "Apple Archive",
+      "source": "catalog"
+    },
+    "applemapsserverapi": {
+      "title": "Apple Maps Server API",
+      "source": "catalog"
+    },
+    "applemusicapi": {
+      "title": "Apple Music API",
+      "source": "catalog"
+    },
+    "applemusicfeed": {
+      "title": "Apple Music Feed",
+      "source": "catalog"
+    },
+    "applenews": {
+      "title": "Apple News",
+      "source": "catalog"
+    },
+    "applepaymerchanttokenusageinformation": {
+      "title": "Apple Pay Merchant Token Usage Information API",
+      "source": "catalog"
+    },
+    "applepayontheweb": {
+      "title": "Apple Pay on the Web",
+      "source": "catalog"
+    },
+    "applepaywebmerchantregistrationapi": {
+      "title": "Apple Pay Web Merchant Registration API",
+      "source": "catalog"
+    },
+    "applepencil": {
+      "title": "Apple Pencil",
+      "source": "catalog"
+    },
+    "appletvfeed": {
+      "title": "Apple TV Feed",
+      "source": "catalog"
+    },
+    "applicationservices": {
+      "title": "Application Services",
+      "source": "catalog"
+    },
+    "applicensedeliverysdk": {
+      "title": "App License Delivery SDK",
+      "source": "catalog"
+    },
+    "appmigrationkit": {
+      "title": "AppMigrationKit",
+      "source": "catalog"
+    },
+    "appstoreconnectapi": {
+      "title": "App Store Connect API",
+      "source": "catalog"
+    },
+    "appstorereceipts": {
+      "title": "App Store Receipts",
+      "source": "catalog"
+    },
+    "appstoreserverapi": {
+      "title": "App Store Server API",
+      "source": "catalog"
+    },
+    "appstoreservernotifications": {
+      "title": "App Store Server Notifications",
+      "source": "catalog"
+    },
+    "apptrackingtransparency": {
+      "title": "App Tracking Transparency",
+      "source": "catalog"
+    },
+    "arkit": {
+      "title": "ARKit",
+      "source": "catalog"
+    },
+    "assetslibrary": {
+      "title": "Assets Library",
+      "source": "catalog"
+    },
+    "assignables": {
+      "title": "Assignables",
+      "source": "catalog"
+    },
+    "audioaccessorykit": {
+      "title": "AudioAccessoryKit",
+      "source": "catalog"
+    },
+    "audiodriverkit": {
+      "title": "AudioDriverKit",
+      "source": "catalog"
+    },
+    "audiotoolbox": {
+      "title": "Audio Toolbox",
+      "source": "catalog"
+    },
+    "audiounit": {
+      "title": "Audio Unit",
+      "source": "catalog"
+    },
+    "authenticationservices": {
+      "title": "Authentication Services",
+      "source": "catalog"
+    },
+    "automateddeviceenrollment": {
+      "title": "Automated Device Enrollment",
+      "source": "catalog"
+    },
+    "automaticassessmentconfiguration": {
+      "title": "Automatic Assessment Configuration",
+      "source": "catalog"
+    },
+    "automaticsigninapi": {
+      "title": "Automatic Sign-In API",
+      "source": "catalog"
+    },
+    "automator": {
+      "title": "Automator",
+      "source": "catalog"
+    },
+    "avfaudio": {
+      "title": "AVFAudio",
+      "source": "catalog"
+    },
     "avfoundation": {
       "title": "AVFoundation",
       "source": "seed"
+    },
+    "avkit": {
+      "title": "AVKit",
+      "source": "catalog"
+    },
+    "avrouting": {
+      "title": "AVRouting",
+      "source": "catalog"
+    },
+    "avsystemrouting": {
+      "title": "AVSystemRouting",
+      "source": "catalog"
+    },
+    "backgroundassets": {
+      "title": "Background Assets",
+      "source": "catalog"
+    },
+    "backgroundtasks": {
+      "title": "Background Tasks",
+      "source": "catalog"
+    },
+    "blockstoragedevicedriverkit": {
+      "title": "BlockStorageDeviceDriverKit",
+      "source": "catalog"
+    },
+    "browserenginecore": {
+      "title": "BrowserEngineCore",
+      "source": "catalog"
+    },
+    "browserenginekit": {
+      "title": "BrowserEngineKit",
+      "source": "catalog"
+    },
+    "browserkit": {
+      "title": "BrowserKit",
+      "source": "catalog"
+    },
+    "bundleresources": {
+      "title": "Bundle Resources",
+      "source": "catalog"
+    },
+    "callkit": {
+      "title": "CallKit",
+      "source": "catalog"
+    },
+    "carkey": {
+      "title": "CarKey",
+      "source": "catalog"
+    },
+    "carplay": {
+      "title": "CarPlay",
+      "source": "catalog"
+    },
+    "cfnetwork": {
+      "title": "CFNetwork",
+      "source": "catalog"
+    },
+    "charts": {
+      "title": "Swift Charts",
+      "source": "catalog"
+    },
+    "cinematic": {
+      "title": "Cinematic",
+      "source": "catalog"
+    },
+    "cktooljs": {
+      "title": "CKTool JS",
+      "source": "catalog"
+    },
+    "classkit": {
+      "title": "ClassKit",
+      "source": "catalog"
+    },
+    "classkitcatalogapi": {
+      "title": "ClassKit Catalog API",
+      "source": "catalog"
+    },
+    "classkitui": {
+      "title": "ClassKit UI",
+      "source": "catalog"
+    },
+    "clockkit": {
+      "title": "ClockKit",
+      "source": "catalog"
+    },
+    "cloudkit": {
+      "title": "CloudKit",
+      "source": "catalog"
+    },
+    "cloudkitjs": {
+      "title": "CloudKit JS",
+      "source": "catalog"
+    },
+    "collaboration": {
+      "title": "Collaboration",
+      "source": "catalog"
+    },
+    "colorsync": {
+      "title": "ColorSync",
+      "source": "catalog"
     },
     "combine": {
       "title": "Combine",
       "source": "seed"
     },
+    "compositorservices": {
+      "title": "Compositor Services",
+      "source": "catalog"
+    },
+    "compression": {
+      "title": "Compression",
+      "source": "catalog"
+    },
+    "computegraph": {
+      "title": "Compute Graph",
+      "source": "catalog"
+    },
+    "contactprovider": {
+      "title": "ContactProvider",
+      "source": "catalog"
+    },
+    "contacts": {
+      "title": "Contacts",
+      "source": "catalog"
+    },
+    "contactsui": {
+      "title": "Contacts UI",
+      "source": "catalog"
+    },
+    "coreai": {
+      "title": "Core AI",
+      "source": "catalog"
+    },
+    "coreaudio": {
+      "title": "Core Audio",
+      "source": "catalog"
+    },
+    "coreaudiokit": {
+      "title": "CoreAudioKit",
+      "source": "catalog"
+    },
+    "coreaudiotypes": {
+      "title": "Core Audio Types",
+      "source": "catalog"
+    },
+    "corebluetooth": {
+      "title": "Core Bluetooth",
+      "source": "catalog"
+    },
     "coredata": {
       "title": "Core Data",
       "source": "seed"
+    },
+    "corefoundation": {
+      "title": "Core Foundation",
+      "source": "catalog"
+    },
+    "coregraphics": {
+      "title": "Core Graphics",
+      "source": "catalog"
+    },
+    "corehaptics": {
+      "title": "Core Haptics",
+      "source": "catalog"
+    },
+    "corehid": {
+      "title": "Core HID",
+      "source": "catalog"
+    },
+    "coreimage": {
+      "title": "Core Image",
+      "source": "catalog"
+    },
+    "corelocation": {
+      "title": "Core Location",
+      "source": "catalog"
+    },
+    "corelocationui": {
+      "title": "CoreLocationUI",
+      "source": "catalog"
+    },
+    "coremedia": {
+      "title": "Core Media",
+      "source": "catalog"
+    },
+    "coremediaio": {
+      "title": "Core Media I/O",
+      "source": "catalog"
+    },
+    "coremidi": {
+      "title": "Core MIDI",
+      "source": "catalog"
     },
     "coreml": {
       "title": "Core ML",
       "source": "seed"
     },
+    "coremotion": {
+      "title": "Core Motion",
+      "source": "catalog"
+    },
+    "corenfc": {
+      "title": "Core NFC",
+      "source": "catalog"
+    },
+    "coreservices": {
+      "title": "Core Services",
+      "source": "catalog"
+    },
+    "corespotlight": {
+      "title": "Core Spotlight",
+      "source": "catalog"
+    },
+    "coretelephony": {
+      "title": "Core Telephony",
+      "source": "catalog"
+    },
+    "coretext": {
+      "title": "Core Text",
+      "source": "catalog"
+    },
+    "coretransferable": {
+      "title": "Core Transferable",
+      "source": "catalog"
+    },
+    "corevideo": {
+      "title": "Core Video",
+      "source": "catalog"
+    },
+    "corewlan": {
+      "title": "Core WLAN",
+      "source": "catalog"
+    },
+    "crashreportextension": {
+      "title": "CrashReportExtension",
+      "source": "catalog"
+    },
+    "createml": {
+      "title": "Create ML",
+      "source": "catalog"
+    },
+    "createmlcomponents": {
+      "title": "Create ML Components",
+      "source": "catalog"
+    },
+    "creatorstudiodocumentexportingapi": {
+      "title": "Creator Studio Document Exporting API",
+      "source": "catalog"
+    },
+    "cryptokit": {
+      "title": "Apple CryptoKit",
+      "source": "catalog"
+    },
+    "cryptotokenkit": {
+      "title": "CryptoTokenKit",
+      "source": "catalog"
+    },
+    "darwinnotify": {
+      "title": "Darwin Notify",
+      "source": "catalog"
+    },
+    "datadetection": {
+      "title": "DataDetection",
+      "source": "catalog"
+    },
+    "declaredagerange": {
+      "title": "Declared Age Range",
+      "source": "catalog"
+    },
     "design/human-interface-guidelines": {
       "title": "Human Interface Guidelines",
       "source": "seed"
+    },
+    "developertoolssupport": {
+      "title": "DeveloperToolsSupport",
+      "source": "catalog"
+    },
+    "deviceactivity": {
+      "title": "Device Activity",
+      "source": "catalog"
+    },
+    "devicecheck": {
+      "title": "DeviceCheck",
+      "source": "catalog"
+    },
+    "devicediscoveryextension": {
+      "title": "DeviceDiscoveryExtension",
+      "source": "catalog"
+    },
+    "devicediscoveryui": {
+      "title": "DeviceDiscoveryUI",
+      "source": "catalog"
+    },
+    "devicemanagement": {
+      "title": "Device Management",
+      "source": "catalog"
+    },
+    "diskarbitration": {
+      "title": "Disk Arbitration",
+      "source": "catalog"
+    },
+    "diskimagekit": {
+      "title": "DiskImageKit",
+      "source": "catalog"
+    },
+    "dispatch": {
+      "title": "Dispatch",
+      "source": "catalog"
+    },
+    "distributed": {
+      "title": "Distributed",
+      "source": "catalog"
+    },
+    "dnssd": {
+      "title": "dnssd",
+      "source": "catalog"
+    },
+    "dockkit": {
+      "title": "DockKit",
+      "source": "catalog"
+    },
+    "driverkit": {
+      "title": "DriverKit",
+      "source": "catalog"
+    },
+    "endpointsecurity": {
+      "title": "Endpoint Security",
+      "source": "catalog"
+    },
+    "energykit": {
+      "title": "EnergyKit",
+      "source": "catalog"
+    },
+    "enterpriseprogramapi": {
+      "title": "Enterprise Program API",
+      "source": "catalog"
+    },
+    "evaluations": {
+      "title": "Evaluations",
+      "source": "catalog"
+    },
+    "eventkit": {
+      "title": "EventKit",
+      "source": "catalog"
+    },
+    "eventkitui": {
+      "title": "EventKit UI",
+      "source": "catalog"
+    },
+    "exceptionhandling": {
+      "title": "Exception Handling",
+      "source": "catalog"
+    },
+    "executionpolicy": {
+      "title": "Execution Policy",
+      "source": "catalog"
+    },
+    "exposurenotification": {
+      "title": "Exposure Notification",
+      "source": "catalog"
+    },
+    "extensionfoundation": {
+      "title": "ExtensionFoundation",
+      "source": "catalog"
+    },
+    "extensionkit": {
+      "title": "ExtensionKit",
+      "source": "catalog"
+    },
+    "externalaccessory": {
+      "title": "External Accessory",
+      "source": "catalog"
+    },
+    "externalpurchaseserverapi": {
+      "title": "External Purchase Server API",
+      "source": "catalog"
+    },
+    "familycontrols": {
+      "title": "Family Controls",
+      "source": "catalog"
+    },
+    "fileprovider": {
+      "title": "File Provider",
+      "source": "catalog"
+    },
+    "fileproviderui": {
+      "title": "File Provider UI",
+      "source": "catalog"
+    },
+    "financekit": {
+      "title": "FinanceKit",
+      "source": "catalog"
+    },
+    "financekitui": {
+      "title": "FinanceKitUI",
+      "source": "catalog"
+    },
+    "findersync": {
+      "title": "Finder Sync",
+      "source": "catalog"
+    },
+    "forcefeedback": {
+      "title": "Force Feedback",
+      "source": "catalog"
     },
     "foundation": {
       "title": "Foundation",
       "source": "seed"
     },
+    "foundationmodels": {
+      "title": "Foundation Models",
+      "source": "catalog"
+    },
+    "foveatedstreaming": {
+      "title": "Foveated Streaming",
+      "source": "catalog"
+    },
+    "fskit": {
+      "title": "FSKit",
+      "source": "catalog"
+    },
+    "gamecontroller": {
+      "title": "Game Controller",
+      "source": "catalog"
+    },
+    "gamekit": {
+      "title": "GameKit",
+      "source": "catalog"
+    },
+    "gameplaykit": {
+      "title": "GameplayKit",
+      "source": "catalog"
+    },
+    "gamesave": {
+      "title": "GameSave",
+      "source": "catalog"
+    },
+    "geotoolbox": {
+      "title": "GeoToolbox",
+      "source": "catalog"
+    },
+    "glkit": {
+      "title": "GLKit",
+      "source": "catalog"
+    },
+    "groupactivities": {
+      "title": "Group Activities",
+      "source": "catalog"
+    },
+    "gss": {
+      "title": "GSS",
+      "source": "catalog"
+    },
+    "healthkit": {
+      "title": "HealthKit",
+      "source": "catalog"
+    },
+    "hiddriverkit": {
+      "title": "HIDDriverKit",
+      "source": "catalog"
+    },
+    "homeextensions": {
+      "title": "HomeExtensions",
+      "source": "catalog"
+    },
+    "homekit": {
+      "title": "HomeKit",
+      "source": "catalog"
+    },
+    "http-live-streaming": {
+      "title": "HTTP Live Streaming",
+      "source": "catalog"
+    },
+    "hvf": {
+      "title": "hvf",
+      "source": "catalog"
+    },
+    "hypervisor": {
+      "title": "Hypervisor",
+      "source": "catalog"
+    },
+    "iad": {
+      "title": "iAd",
+      "source": "catalog"
+    },
+    "identitydocumentservices": {
+      "title": "IdentityDocumentServices",
+      "source": "catalog"
+    },
+    "identitydocumentservicesui": {
+      "title": "IdentityDocumentServicesUI",
+      "source": "catalog"
+    },
+    "identitylookup": {
+      "title": "SMS and Call Reporting",
+      "source": "catalog"
+    },
+    "imagecapturecore": {
+      "title": "ImageCaptureCore",
+      "source": "catalog"
+    },
+    "imageio": {
+      "title": "Image I/O",
+      "source": "catalog"
+    },
+    "imageplayground": {
+      "title": "Image Playground",
+      "source": "catalog"
+    },
+    "immersivemediasupport": {
+      "title": "Immersive Media Support",
+      "source": "catalog"
+    },
+    "inputmethodkit": {
+      "title": "InputMethodKit",
+      "source": "catalog"
+    },
+    "installer_js": {
+      "title": "Installer JS",
+      "source": "catalog"
+    },
+    "iobluetooth": {
+      "title": "IOBluetooth",
+      "source": "catalog"
+    },
+    "iobluetoothui": {
+      "title": "IOBluetooth UI",
+      "source": "catalog"
+    },
+    "iokit": {
+      "title": "IOKit",
+      "source": "catalog"
+    },
     "ios-ipados-release-notes": {
       "title": "iOS & iPadOS Release Notes",
       "source": "seed"
+    },
+    "iosurface": {
+      "title": "IOSurface",
+      "source": "catalog"
+    },
+    "iousbhost": {
+      "title": "IOUSBHost",
+      "source": "catalog"
+    },
+    "ituneslibrary": {
+      "title": "iTunes Library",
+      "source": "catalog"
+    },
+    "javascriptcore": {
+      "title": "JavaScriptCore",
+      "source": "catalog"
+    },
+    "journalingsuggestions": {
+      "title": "Journaling Suggestions",
+      "source": "catalog"
+    },
+    "kernel": {
+      "title": "Kernel",
+      "source": "catalog"
+    },
+    "keynoteinterchangeformat": {
+      "title": "Keynote Interchange Format",
+      "source": "catalog"
+    },
+    "latentsemanticmapping": {
+      "title": "Latent Semantic Mapping",
+      "source": "catalog"
+    },
+    "lightweightcoderequirements": {
+      "title": "LightweightCodeRequirements",
+      "source": "catalog"
+    },
+    "linkpresentation": {
+      "title": "Link Presentation",
+      "source": "catalog"
+    },
+    "linksecurity": {
+      "title": "LinkSecurity",
+      "source": "catalog"
+    },
+    "livecommunicationkit": {
+      "title": "LiveCommunicationKit",
+      "source": "catalog"
+    },
+    "livephotoskitjs": {
+      "title": "LivePhotosKit JS",
+      "source": "catalog"
+    },
+    "localauthentication": {
+      "title": "Local Authentication",
+      "source": "catalog"
+    },
+    "localauthenticationembeddedui": {
+      "title": "Local Authentication Embedded UI",
+      "source": "catalog"
+    },
+    "lockedcameracapture": {
+      "title": "LockedCameraCapture",
+      "source": "catalog"
     },
     "macos-release-notes": {
       "title": "macOS Release Notes",
       "source": "seed"
     },
+    "mailkit": {
+      "title": "MailKit",
+      "source": "catalog"
+    },
+    "managedapp": {
+      "title": "ManagedApp",
+      "source": "catalog"
+    },
+    "managedappdistribution": {
+      "title": "ManagedAppDistribution",
+      "source": "catalog"
+    },
+    "managedsettings": {
+      "title": "Managed Settings",
+      "source": "catalog"
+    },
+    "managedsettingsui": {
+      "title": "Managed Settings UI",
+      "source": "catalog"
+    },
     "mapkit": {
       "title": "MapKit",
       "source": "seed"
+    },
+    "mapkitjs": {
+      "title": "MapKit JS",
+      "source": "catalog"
+    },
+    "marketplacekit": {
+      "title": "MarketplaceKit",
+      "source": "catalog"
+    },
+    "matter": {
+      "title": "Matter",
+      "source": "catalog"
+    },
+    "mattersupport": {
+      "title": "MatterSupport",
+      "source": "catalog"
+    },
+    "mediaaccessibility": {
+      "title": "Media Accessibility",
+      "source": "catalog"
+    },
+    "mediadevice": {
+      "title": "Media Device",
+      "source": "catalog"
+    },
+    "mediaextension": {
+      "title": "MediaExtension",
+      "source": "catalog"
+    },
+    "mediaintelligence": {
+      "title": "Media Intelligence",
+      "source": "catalog"
+    },
+    "mediaintents": {
+      "title": "Media Intents",
+      "source": "catalog"
+    },
+    "medialibrary": {
+      "title": "Media Library",
+      "source": "catalog"
+    },
+    "mediaplayer": {
+      "title": "Media Player",
+      "source": "catalog"
+    },
+    "mediasetup": {
+      "title": "Media Setup",
+      "source": "catalog"
+    },
+    "mediatoolbox": {
+      "title": "Media Toolbox",
+      "source": "catalog"
+    },
+    "merchanttokennotificationservices": {
+      "title": "Apple Pay Merchant Token Management API",
+      "source": "catalog"
+    },
+    "messages": {
+      "title": "Messages",
+      "source": "catalog"
+    },
+    "messageui": {
+      "title": "Message UI",
+      "source": "catalog"
+    },
+    "metal": {
+      "title": "Metal",
+      "source": "catalog"
+    },
+    "metalfx": {
+      "title": "MetalFX",
+      "source": "catalog"
+    },
+    "metalkit": {
+      "title": "MetalKit",
+      "source": "catalog"
+    },
+    "metalperformanceshaders": {
+      "title": "Metal Performance Shaders",
+      "source": "catalog"
+    },
+    "metalperformanceshadersgraph": {
+      "title": "Metal Performance Shaders Graph",
+      "source": "catalog"
+    },
+    "metrickit": {
+      "title": "MetricKit",
+      "source": "catalog"
+    },
+    "mididriverkit": {
+      "title": "MIDIDriverKit",
+      "source": "catalog"
+    },
+    "mlcompute": {
+      "title": "ML Compute",
+      "source": "catalog"
+    },
+    "modelio": {
+      "title": "Model I/O",
+      "source": "catalog"
+    },
+    "multipeerconnectivity": {
+      "title": "Multipeer Connectivity",
+      "source": "catalog"
+    },
+    "musickit": {
+      "title": "MusicKit",
+      "source": "catalog"
+    },
+    "musicunderstanding": {
+      "title": "Music Understanding",
+      "source": "catalog"
+    },
+    "naturallanguage": {
+      "title": "Natural Language",
+      "source": "catalog"
+    },
+    "nearbyinteraction": {
+      "title": "Nearby Interaction",
+      "source": "catalog"
+    },
+    "network": {
+      "title": "Network",
+      "source": "catalog"
+    },
+    "networkextension": {
+      "title": "Network Extension",
+      "source": "catalog"
+    },
+    "networkingdriverkit": {
+      "title": "NetworkingDriverKit",
+      "source": "catalog"
+    },
+    "notaryapi": {
+      "title": "Notary API",
+      "source": "catalog"
+    },
+    "notificationcenter": {
+      "title": "Notification Center",
+      "source": "catalog"
+    },
+    "nowplaying": {
+      "title": "Now Playing",
+      "source": "catalog"
+    },
+    "objectivec": {
+      "title": "Objective-C Runtime",
+      "source": "catalog"
+    },
+    "observation": {
+      "title": "Observation",
+      "source": "catalog"
+    },
+    "opendirectory": {
+      "title": "Open Directory",
+      "source": "catalog"
+    },
+    "opengles": {
+      "title": "OpenGL ES",
+      "source": "catalog"
+    },
+    "os": {
+      "title": "os",
+      "source": "catalog"
+    },
+    "oslog": {
+      "title": "OSLog",
+      "source": "catalog"
+    },
+    "packagedescription": {
+      "title": "PackageDescription",
+      "source": "catalog"
+    },
+    "paperkit": {
+      "title": "PaperKit",
+      "source": "catalog"
+    },
+    "paravirtualizedgraphics": {
+      "title": "Paravirtualized Graphics",
+      "source": "catalog"
+    },
+    "passkit": {
+      "title": "PassKit (Apple Pay and Wallet)",
+      "source": "catalog"
+    },
+    "pcidriverkit": {
+      "title": "PCIDriverKit",
+      "source": "catalog"
+    },
+    "pdfkit": {
+      "title": "PDFKit",
+      "source": "catalog"
+    },
+    "pencilkit": {
+      "title": "PencilKit",
+      "source": "catalog"
+    },
+    "permissionkit": {
+      "title": "PermissionKit",
+      "source": "catalog"
+    },
+    "phase": {
+      "title": "PHASE",
+      "source": "catalog"
+    },
+    "photokit": {
+      "title": "PhotoKit",
+      "source": "catalog"
+    },
+    "playgroundbluetooth": {
+      "title": "Playground Bluetooth",
+      "source": "catalog"
+    },
+    "playgroundsupport": {
+      "title": "Playground Support",
+      "source": "catalog"
+    },
+    "preferencepanes": {
+      "title": "Preference Panes",
+      "source": "catalog"
+    },
+    "professional_video_applications": {
+      "title": "Professional Video Applications",
+      "source": "catalog"
+    },
+    "proximityreader": {
+      "title": "Proximity Reader",
+      "source": "catalog"
+    },
+    "pushkit": {
+      "title": "PushKit",
+      "source": "catalog"
+    },
+    "pushtotalk": {
+      "title": "Push to Talk",
+      "source": "catalog"
+    },
+    "quartz": {
+      "title": "Quartz",
+      "source": "catalog"
+    },
+    "quartzcore": {
+      "title": "Core Animation",
+      "source": "catalog"
+    },
+    "quicklook": {
+      "title": "Quick Look",
+      "source": "catalog"
+    },
+    "quicklookthumbnailing": {
+      "title": "Quick Look Thumbnailing",
+      "source": "catalog"
+    },
+    "quicklookui": {
+      "title": "Quick Look UI",
+      "source": "catalog"
+    },
+    "quicktime-file-format": {
+      "title": "QuickTime File Format",
+      "source": "catalog"
+    },
+    "realitycomposerpro": {
+      "title": "Reality Composer Pro",
+      "source": "catalog"
+    },
+    "realitykit": {
+      "title": "RealityKit",
+      "source": "catalog"
+    },
+    "regexbuilder": {
+      "title": "RegexBuilder",
+      "source": "catalog"
+    },
+    "relevancekit": {
+      "title": "RelevanceKit",
+      "source": "catalog"
+    },
+    "replaykit": {
+      "title": "ReplayKit",
+      "source": "catalog"
+    },
+    "retentionmessaging": {
+      "title": "Retention Messaging API",
+      "source": "catalog"
+    },
+    "roomplan": {
+      "title": "RoomPlan",
+      "source": "catalog"
+    },
+    "rosterapi": {
+      "title": "Roster API",
+      "source": "catalog"
+    },
+    "safari-developer-tools": {
+      "title": "Safari Developer Features",
+      "source": "catalog"
+    },
+    "safari-release-notes": {
+      "title": "Safari Release Notes",
+      "source": "catalog"
+    },
+    "safariservices": {
+      "title": "Safari Services",
+      "source": "catalog"
+    },
+    "safetykit": {
+      "title": "SafetyKit",
+      "source": "catalog"
     },
     "samplecode": {
       "title": "Sample Code",
       "source": "seed"
     },
+    "scenekit": {
+      "title": "SceneKit",
+      "source": "catalog"
+    },
+    "screencapturekit": {
+      "title": "ScreenCaptureKit",
+      "source": "catalog"
+    },
+    "screensaver": {
+      "title": "Screen Saver",
+      "source": "catalog"
+    },
+    "screentime": {
+      "title": "Screen Time",
+      "source": "catalog"
+    },
+    "scriptingbridge": {
+      "title": "Scripting Bridge",
+      "source": "catalog"
+    },
+    "scsicontrollerdriverkit": {
+      "title": "SCSIControllerDriverKit",
+      "source": "catalog"
+    },
+    "scsiperipheralsdriverkit": {
+      "title": "SCSIPeripheralsDriverKit",
+      "source": "catalog"
+    },
+    "secureelementcredential": {
+      "title": "SecureElementCredential",
+      "source": "catalog"
+    },
+    "security": {
+      "title": "Security",
+      "source": "catalog"
+    },
+    "securityfoundation": {
+      "title": "Security Foundation",
+      "source": "catalog"
+    },
+    "securityinterface": {
+      "title": "Security Interface",
+      "source": "catalog"
+    },
+    "sensitivecontentanalysis": {
+      "title": "Sensitive Content Analysis",
+      "source": "catalog"
+    },
+    "sensorkit": {
+      "title": "SensorKit",
+      "source": "catalog"
+    },
+    "serialdriverkit": {
+      "title": "SerialDriverKit",
+      "source": "catalog"
+    },
+    "servicemanagement": {
+      "title": "Service Management",
+      "source": "catalog"
+    },
+    "servicesaccountlinking": {
+      "title": "ServicesAccountLinking",
+      "source": "catalog"
+    },
+    "shadergraph": {
+      "title": "ShaderGraph",
+      "source": "catalog"
+    },
+    "sharedwithyou": {
+      "title": "Shared with You",
+      "source": "catalog"
+    },
+    "shazamkit": {
+      "title": "ShazamKit",
+      "source": "catalog"
+    },
+    "signinwithapple": {
+      "title": "Sign in with Apple",
+      "source": "catalog"
+    },
+    "sirievaluations": {
+      "title": "Siri Evaluations",
+      "source": "catalog"
+    },
+    "sirieventsuggestionsmarkup": {
+      "title": "Siri Event Suggestions Markup",
+      "source": "catalog"
+    },
+    "sirikit": {
+      "title": "SiriKit",
+      "source": "catalog"
+    },
+    "sirikitcloudmedia": {
+      "title": "SiriKit Cloud Media",
+      "source": "catalog"
+    },
+    "skadnetworkforwebads": {
+      "title": "SKAdNetwork for Web Ads",
+      "source": "catalog"
+    },
+    "snapshots": {
+      "title": "Maps Web Snapshots",
+      "source": "catalog"
+    },
+    "social": {
+      "title": "Social",
+      "source": "catalog"
+    },
+    "soundanalysis": {
+      "title": "Sound Analysis",
+      "source": "catalog"
+    },
+    "spatial": {
+      "title": "Spatial",
+      "source": "catalog"
+    },
+    "spatialpreview": {
+      "title": "Spatial Preview",
+      "source": "catalog"
+    },
+    "speech": {
+      "title": "Speech",
+      "source": "catalog"
+    },
+    "spritekit": {
+      "title": "SpriteKit",
+      "source": "catalog"
+    },
+    "statereporting": {
+      "title": "StateReporting",
+      "source": "catalog"
+    },
+    "storekit": {
+      "title": "StoreKit",
+      "source": "catalog"
+    },
+    "storekittest": {
+      "title": "StoreKit Test",
+      "source": "catalog"
+    },
+    "suggestedactions": {
+      "title": "Suggested Actions",
+      "source": "catalog"
+    },
     "swift": {
       "title": "Swift",
       "source": "seed"
+    },
+    "swift-playgrounds": {
+      "title": "Swift Playgrounds",
+      "source": "catalog"
     },
     "swiftdata": {
       "title": "SwiftData",
@@ -52,9 +1340,73 @@
       "title": "SwiftUI",
       "source": "seed"
     },
+    "symbols": {
+      "title": "Symbols",
+      "source": "catalog"
+    },
+    "synchronization": {
+      "title": "Synchronization",
+      "source": "catalog"
+    },
+    "system": {
+      "title": "System",
+      "source": "catalog"
+    },
+    "systemconfiguration": {
+      "title": "System Configuration",
+      "source": "catalog"
+    },
+    "systemextensions": {
+      "title": "System Extensions",
+      "source": "catalog"
+    },
+    "tabletopkit": {
+      "title": "TabletopKit",
+      "source": "catalog"
+    },
+    "tabulardata": {
+      "title": "TabularData",
+      "source": "catalog"
+    },
     "technologyoverviews": {
       "title": "Technology Overviews",
       "source": "seed"
+    },
+    "technotes": {
+      "title": "Technotes",
+      "source": "catalog"
+    },
+    "telephonymessagingkit": {
+      "title": "TelephonyMessagingKit",
+      "source": "catalog"
+    },
+    "testing": {
+      "title": "Swift Testing",
+      "source": "catalog"
+    },
+    "threadnetwork": {
+      "title": "ThreadNetwork",
+      "source": "catalog"
+    },
+    "tipkit": {
+      "title": "TipKit",
+      "source": "catalog"
+    },
+    "touchcontroller": {
+      "title": "Touch Controller",
+      "source": "catalog"
+    },
+    "translation": {
+      "title": "Translation",
+      "source": "catalog"
+    },
+    "translationuiprovider": {
+      "title": "TranslationUIProvider",
+      "source": "catalog"
+    },
+    "trustinsights": {
+      "title": "Trust Insights",
+      "source": "catalog"
     },
     "tutorials/app-dev-training": {
       "title": "",
@@ -80,13 +1432,197 @@
       "title": "",
       "source": "seed"
     },
+    "tvml": {
+      "title": "TVML",
+      "source": "catalog"
+    },
+    "tvmljs": {
+      "title": "TVMLKit JS",
+      "source": "catalog"
+    },
+    "tvmlkit": {
+      "title": "TVMLKit",
+      "source": "catalog"
+    },
+    "tvos-release-notes": {
+      "title": "tvOS Release Notes",
+      "source": "catalog"
+    },
+    "tvservices": {
+      "title": "TV Services",
+      "source": "catalog"
+    },
+    "tvuikit": {
+      "title": "TVUIKit",
+      "source": "catalog"
+    },
     "uikit": {
       "title": "UIKit",
       "source": "seed"
     },
+    "uniformtypeidentifiers": {
+      "title": "Uniform Type Identifiers",
+      "source": "catalog"
+    },
     "updates": {
       "title": "Updates",
       "source": "seed"
+    },
+    "usbdriverkit": {
+      "title": "USBDriverKit",
+      "source": "catalog"
+    },
+    "usbserialdriverkit": {
+      "title": "USBSerialDriverKit",
+      "source": "catalog"
+    },
+    "usd": {
+      "title": "USD",
+      "source": "catalog"
+    },
+    "usdkit": {
+      "title": "USDKit",
+      "source": "catalog"
+    },
+    "usernotifications": {
+      "title": "User Notifications",
+      "source": "catalog"
+    },
+    "usernotificationsui": {
+      "title": "User Notifications UI",
+      "source": "catalog"
+    },
+    "videodriverkit": {
+      "title": "VideoDriverKit",
+      "source": "catalog"
+    },
+    "videosubscriberaccount": {
+      "title": "Video Subscriber Account",
+      "source": "catalog"
+    },
+    "videotoolbox": {
+      "title": "Video Toolbox",
+      "source": "catalog"
+    },
+    "virtualization": {
+      "title": "Virtualization",
+      "source": "catalog"
+    },
+    "vision": {
+      "title": "Vision",
+      "source": "catalog"
+    },
+    "visionentitlementservices": {
+      "title": "VisionEntitlementServices",
+      "source": "catalog"
+    },
+    "visionkit": {
+      "title": "VisionKit",
+      "source": "catalog"
+    },
+    "visionos": {
+      "title": "visionOS",
+      "source": "catalog"
+    },
+    "visionos-release-notes": {
+      "title": "visionOS Release Notes",
+      "source": "catalog"
+    },
+    "visualintelligence": {
+      "title": "Visual Intelligence",
+      "source": "catalog"
+    },
+    "vmnet": {
+      "title": "vmnet",
+      "source": "catalog"
+    },
+    "walletorders": {
+      "title": "Wallet Orders",
+      "source": "catalog"
+    },
+    "walletpasses": {
+      "title": "Wallet Passes",
+      "source": "catalog"
+    },
+    "watchconnectivity": {
+      "title": "Watch Connectivity",
+      "source": "catalog"
+    },
+    "watchkit": {
+      "title": "WatchKit",
+      "source": "catalog"
+    },
+    "watchos-apps": {
+      "title": "watchOS apps",
+      "source": "catalog"
+    },
+    "watchos-release-notes": {
+      "title": "watchOS Release Notes",
+      "source": "catalog"
+    },
+    "weatherkit": {
+      "title": "WeatherKit",
+      "source": "catalog"
+    },
+    "weatherkitrestapi": {
+      "title": "WeatherKit REST API",
+      "source": "catalog"
+    },
+    "webkit": {
+      "title": "WebKit",
+      "source": "catalog"
+    },
+    "webkitjs": {
+      "title": "WebKit JS",
+      "source": "catalog"
+    },
+    "widgetkit": {
+      "title": "WidgetKit",
+      "source": "catalog"
+    },
+    "wifiaware": {
+      "title": "Wi-Fi Aware",
+      "source": "catalog"
+    },
+    "wifiinfrastructure": {
+      "title": "Wi-Fi Infrastructure",
+      "source": "catalog"
+    },
+    "wirelessinsights": {
+      "title": "WirelessInsights",
+      "source": "catalog"
+    },
+    "workoutkit": {
+      "title": "WorkoutKit",
+      "source": "catalog"
+    },
+    "xcode": {
+      "title": "Xcode",
+      "source": "catalog"
+    },
+    "xcode-release-notes": {
+      "title": "Xcode Release Notes",
+      "source": "catalog"
+    },
+    "xcodekit": {
+      "title": "XcodeKit",
+      "source": "catalog"
+    },
+    "xcselect": {
+      "title": "xcselect",
+      "source": "catalog"
+    },
+    "xctest": {
+      "title": "XCTest",
+      "source": "catalog"
+    },
+    "xcuiautomation": {
+      "title": "XCUIAutomation",
+      "source": "catalog"
+    },
+    "xpc": {
+      "title": "XPC",
+      "source": "catalog"
     }
   },
   "excluded": {
